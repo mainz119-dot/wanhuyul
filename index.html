@@ -4573,9 +4573,25 @@ function createVideoPeer(){
   };
   videoPeer.ontrack=(event)=>{
     const remote=document.getElementById('videoRemote');
-    if(remote && event.streams[0]){
-      remote.srcObject=event.streams[0];
-      remote.play().catch(()=>{});
+    if(remote){
+      // 스트림이 함께 오지 않는(streamless) 트랙도 화면에 붙도록 방어.
+      // 기존 재생 중인 스트림이 있으면 그 스트림에 트랙만 더해 오디오/영상이 끊기지 않게 한다.
+      if(event.streams && event.streams[0]){
+        if(remote.srcObject!==event.streams[0]){
+          remote.srcObject=event.streams[0];
+          remote.play().catch(()=>{});
+        }
+      }else if(event.track){
+        const cur=remote.srcObject;
+        if(cur && typeof cur.addTrack==='function' && typeof cur.getTracks==='function'){
+          const already=cur.getTracks().some(t=>t.id===event.track.id);
+          if(!already) cur.addTrack(event.track);
+          remote.play().catch(()=>{});
+        }else{
+          remote.srcObject=new MediaStream([event.track]);
+          remote.play().catch(()=>{});
+        }
+      }
     }
     if(event.track?.kind==='video'){
       videoRemoteVideoTrack=event.track;
@@ -4592,6 +4608,15 @@ function createVideoPeer(){
     else if(st==='disconnected' || st==='failed') cleanupVideoCall('연결이 끊어졌습니다.');
   };
   videoLocalStream?.getTracks().forEach(track=>videoPeer.addTrack(track,videoLocalStream));
+  // 카메라가 없는 기기(패밀리허브 냉장고 등)는 audio 트랙만 있어서 Offer 에 m=video 가 아예 만들어지지 않는다.
+  // 그러면 수신자(폰)는 Answer 에 m=video 를 새로 붙일 수 없어 카메라를 켜도 영상이 전혀 오지 않는다.
+  // 수신 전용 비디오 트랜시버를 넣어 Offer 에 m=video(a=recvonly) 를 반드시 포함시킨다.
+  if(!videoLocalStream?.getVideoTracks().length){
+    if(typeof videoPeer.addTransceiver==='function'){
+      try{ videoPeer.addTransceiver('video',{direction:'recvonly'}); }
+      catch(e){ console.warn('[영상통화] 비디오 수신 트랜시버 추가 실패:',e); }
+    }
+  }
   return videoPeer;
 }
 
@@ -4682,7 +4707,12 @@ function rejectVideoCall(silent=false){
 
 async function createVideoOffer(){
   if(!videoPeer) createVideoPeer();
-  const offer=await videoPeer.createOffer();
+  // 오디오만 있는 기기(냉장고)에서도 m=video 를 요청한다. 표준 브라우저는 위 addTransceiver 로 이미 포함되지만,
+  // 레거시 옵션을 받아들이는 브라우저에서도 확실히 비디오 수신 m-line 이 생기도록 함께 지정한다.
+  const audioOnlyLocal=!videoLocalStream?.getVideoTracks().length;
+  const offer=audioOnlyLocal
+    ? await videoPeer.createOffer({offerToReceiveVideo:true,offerToReceiveAudio:true})
+    : await videoPeer.createOffer();
   await videoPeer.setLocalDescription(offer);
   sendVideoSignal({type:'offer',from:currentUser,to:videoTargetUser,offer});
   setVideoStatus('상대방 연결 중…');
