@@ -7952,6 +7952,7 @@ function navigateToSelectedFamilyLocation(){
 
 function toggleLocationSharing(){
   // v18 fix: 지도에서 바로 위치 공유 ON/OFF 가능하게 복구 + Supabase 설정도 같이 저장
+  if(isFridgeUser(currentUser)){ alert('냉장고 계정은 가족 위치 공유 대상이 아니에요.'); return; }
   if(!isFamilyLocationSharingEnabled(currentUser)){
     // OFF -> ON
     if(!confirm(currentUser+'님의 위치 공유를 시작할까요? 가족들에게 내 위치가 보여요.')) return;
