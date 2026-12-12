@@ -557,6 +557,9 @@ body{
 .video-call-stage{position:relative;flex:1;min-height:0;background:#080a0d;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .video-remote{width:100%;height:100%;object-fit:cover;background:#080a0d}
 .video-local{position:absolute;right:14px;top:62px;width:118px;height:166px;object-fit:cover;border-radius:16px;background:#222;box-shadow:0 8px 24px rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.25);z-index:4}
+.video-local-audio{display:none;align-items:center;justify-content:center;flex-direction:column;gap:6px;color:#fff;font-size:12px;font-weight:800;line-height:1.15;text-align:center;background:#2b333d}
+.video-local-audio.show{display:flex}
+.video-local-audio .vla-icon{font-size:26px;line-height:1}
 .video-local-label{position:absolute;right:24px;top:210px;z-index:5;color:#fff;background:rgba(0,0,0,.45);padding:3px 7px;border-radius:8px;font-size:11px;font-weight:700}
 .video-remote-placeholder{position:absolute;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;color:#fff;background:radial-gradient(circle at center,#26303b 0,#080a0d 58%);z-index:1}
 .video-remote-placeholder.show{display:flex}
@@ -2005,7 +2008,8 @@ html body .toast{top:calc(var(--sat) + 12px)}
       <div id="videoRemotePlaceholderText" style="margin-top:12px;font-weight:800">카메라가 꺼져 있어요</div>
     </div>
     <video id="videoLocal" class="video-local" autoplay muted playsinline></video>
-    <div class="video-local-label">내 화면</div>
+    <div id="videoLocalAudio" class="video-local video-local-audio"><span class="vla-icon">🎤</span><span>음성</span></div>
+    <div id="videoLocalLabel" class="video-local-label">내 화면</div>
     <div id="videoCallStatus" class="video-call-status">연결 준비 중…</div>
   </div>
   <div class="video-call-actions">
@@ -4441,19 +4445,37 @@ async function getVideoMedia(){
   try{
     videoLocalStream=await navigator.mediaDevices.getUserMedia({video:vConstraint,audio:true});
   }catch(e){
-    // v61 진단용 우회: 권한 거부(NotAllowedError)가 아니라 마이크를 열 수 없는 경우에만 영상만으로 진행
-    if(e && e.name!=='NotAllowedError' && e.name!=='SecurityError'){
-      console.warn('[영상통화] 마이크 실패, 영상만 사용:',e);
+    // 권한 거부(NotAllowedError/SecurityError)는 그대로 알리고, 그 밖의 실패는 기기 사정으로 보고 다른 조합을 시도한다
+    if(e && (e.name==='NotAllowedError' || e.name==='SecurityError')) throw e;
+    // v62: 카메라가 없는(또는 열 수 없는) 기기에서는 음성 전용으로 연결
+    console.warn('[영상통화] 카메라/마이크 동시 열기 실패, 음성 전용 시도:',e);
+    try{
+      videoLocalStream=await navigator.mediaDevices.getUserMedia({video:false,audio:true});
+      console.info('[영상통화] 카메라 없이 음성 전용으로 연결합니다.');
+      try{showToast('카메라 없이 음성으로 연결해요.');}catch(_){}
+    }catch(eAudio){
+      // 음성 전용도 실패하면 기존 우회(영상만) 유지
+      console.warn('[영상통화] 음성 전용 실패, 영상만 사용 시도:',eAudio);
       videoLocalStream=await navigator.mediaDevices.getUserMedia({video:vConstraint,audio:false});
-      try{alert('마이크를 열 수 없어 영상만 연결해요.\n('+(e.name||'')+' '+(e.message||'')+')\n다른 앱이 마이크를 쓰고 있거나 마이크 접근이 차단됐는지 확인해주세요.');}catch(_){}
-    }else{
-      throw e;
+      try{alert('마이크를 열 수 없어 영상만 연결해요.\n('+(e.name||'')+' '+(e.message||e)+')\n다른 앱이 마이크를 쓰고 있거나 마이크 접근이 차단됐는지 확인해주세요.');}catch(_){}
     }
   }
   const local=document.getElementById('videoLocal');
   if(local){ local.srcObject=videoLocalStream; await local.play().catch(()=>{}); }
+  updateLocalVideoUI();
   await refreshVideoCameras();
   return videoLocalStream;
+}
+
+function updateLocalVideoUI(){
+  const hasVideo=!!(videoLocalStream && videoLocalStream.getVideoTracks().length>0);
+  const local=document.getElementById('videoLocal');
+  if(local) local.style.display=hasVideo?'':'none';
+  document.getElementById('videoLocalAudio')?.classList.toggle('show',!hasVideo);
+  const label=document.getElementById('videoLocalLabel'); if(label) label.textContent=hasVideo?'내 화면':'내 소리';
+  // 카메라가 없는 기기에서는 카메라/전환 버튼을 감춘다
+  const camBtn=document.getElementById('videoCameraBtn'); if(camBtn) camBtn.style.display=hasVideo?'':'none';
+  const switchBtn=document.getElementById('videoSwitchBtn'); if(switchBtn) switchBtn.style.display=hasVideo?'':'none';
 }
 
 async function refreshVideoCameras(){
@@ -4497,7 +4519,7 @@ function createVideoPeer(){
   };
   videoPeer.onconnectionstatechange=()=>{
     const st=videoPeer?.connectionState;
-    if(st==='connected'){ setVideoStatus('연결되었습니다.'); applyVideoSpeaker(true); }
+    if(st==='connected'){ setVideoStatus('연결되었습니다.'); applyVideoSpeaker(true); if(!videoRemoteVideoTrack) updateRemoteVideoState(); }
     else if(st==='disconnected' || st==='failed') cleanupVideoCall('연결이 끊어졌습니다.');
   };
   videoLocalStream?.getTracks().forEach(track=>videoPeer.addTrack(track,videoLocalStream));
@@ -4638,6 +4660,7 @@ function toggleVideoMute(){
 
 function toggleVideoCamera(){
   if(!videoLocalStream) return;
+  if(!videoLocalStream.getVideoTracks().length){ showToast('카메라 없이 음성으로 연결 중이에요.'); return; }
   videoCameraOff=!videoCameraOff;
   videoLocalStream.getVideoTracks().forEach(t=>t.enabled=!videoCameraOff);
   const btn=document.getElementById('videoCameraBtn');
@@ -4646,6 +4669,7 @@ function toggleVideoCamera(){
 
 async function switchVideoCamera(){
   if(!videoLocalStream || !videoPeer) return;
+  if(!videoLocalStream.getVideoTracks().length){ showToast('카메라 없이 음성으로 연결 중이에요.'); return; }
   await refreshVideoCameras();
   if(videoCameraDevices.length<2){ showToast('전환할 카메라가 하나뿐이에요.'); return; }
   videoCurrentCameraIndex=(videoCurrentCameraIndex+1)%videoCameraDevices.length;
@@ -4653,13 +4677,14 @@ async function switchVideoCamera(){
   try{
     const newStream=await navigator.mediaDevices.getUserMedia({video:{deviceId:{exact:deviceId}},audio:false});
     const newTrack=newStream.getVideoTracks()[0];
+    if(!newTrack) throw new Error('카메라 트랙을 열 수 없어요');
     const sender=videoPeer.getSenders().find(s=>s.track?.kind==='video');
     if(sender) await sender.replaceTrack(newTrack);
     const oldTrack=videoLocalStream.getVideoTracks()[0];
-    if(oldTrack) oldTrack.stop();
-    videoLocalStream.removeTrack(oldTrack);
+    if(oldTrack){ oldTrack.stop(); videoLocalStream.removeTrack(oldTrack); }
     videoLocalStream.addTrack(newTrack);
     const local=document.getElementById('videoLocal'); if(local) local.srcObject=videoLocalStream;
+    updateLocalVideoUI();
   }catch(e){ console.warn('카메라 전환 실패:',e); }
 }
 
@@ -4713,7 +4738,11 @@ function cleanupVideoCall(message){
   videoMuted=false; videoCameraOff=false; videoCurrentCameraIndex=0; videoCallRole=null; videoRemoteVideoTrack=null;
   updateRemoteVideoState();
   const mb=document.getElementById('videoMuteBtn'); if(mb){mb.textContent='🎤';mb.classList.remove('active');}
-  const cb=document.getElementById('videoCameraBtn'); if(cb){cb.textContent='📹';cb.classList.remove('active');}
+  const cb=document.getElementById('videoCameraBtn'); if(cb){cb.textContent='📹';cb.classList.remove('active');cb.style.display='';}
+  const vsb=document.getElementById('videoSwitchBtn'); if(vsb) vsb.style.display='';
+  const lv=document.getElementById('videoLocal'); if(lv) lv.style.display='';
+  document.getElementById('videoLocalAudio')?.classList.remove('show');
+  const llb=document.getElementById('videoLocalLabel'); if(llb) llb.textContent='내 화면';
   videoSpeakerOn=true;
   const spb=document.getElementById('videoSpeakerBtn'); if(spb){spb.textContent='🔊';spb.classList.remove('active');spb.title='스피커 끄기';}
   if(message && message!=='통화가 종료되었습니다.' && message!=='통화를 종료했습니다.') showToast(message);
