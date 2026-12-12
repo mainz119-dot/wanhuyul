@@ -707,6 +707,11 @@ textarea.field{
   font-weight:700;
   color:var(--blue)
 }
+.current-user-badge{display:none;align-items:center;justify-content:center;width:28px;height:28px;border-radius:10px;background:linear-gradient(180deg,#f7fbff,#e3effb);border:1px solid #d7e6f5;box-shadow:0 4px 12px rgba(43,78,111,.08)}
+.current-user-badge.show{display:inline-flex}
+.current-user-badge svg{width:18px;height:18px}
+.fridge-svg{width:1em;height:1em;display:inline-block;vertical-align:-.16em}
+#videoIncomingAvatar .fridge-svg{width:58px;height:58px}
 .toast{
   position:fixed;
   top:16px;
@@ -1015,6 +1020,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
 
     <div class="current-user-strip">
       <span>현재 사용자</span>
+      <span id="currentUserBadge" class="current-user-badge" aria-label="냉장고" title="냉장고"></span>
       <select id="userSelector" class="user-select" onchange="changeCurrentUser(this.value)" disabled></select>
       <button id="userSelectorUnlockBtn" class="user-select-unlock" onclick="unlockUserSelector()" title="다른 사람으로 변경" style="border:0;background:none;color:#8a97a8;font-size:12px;padding:4px 6px;cursor:pointer">🔒 변경</button>
     </div>
@@ -2299,9 +2305,27 @@ let activePersonIndex = null;
 let unreadCounts = {};
 
 
-let currentUser =
-  localStorage.getItem('woorijipMyName') ||
-  family[0];
+// 웹(패밀리허브 냉장고 브라우저 등 비-Capacitor) 접속은 가족 계정이 아니라 별도의 '냉장고' 계정으로 인식한다.
+// 냉장고는 family 배열에 넣지 않는다(가족 구성원 목록/관리 화면에는 나오지 않음).
+const FRIDGE_USER='냉장고';
+const WEB_USER_CHOICE_KEY='woorijipWebUserChoice';
+// 깔끔한 인라인 냉장고 그림(문 손잡이 2개, 냉동실 구분선)
+const FRIDGE_ICON_SVG='<svg class="fridge-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5.4" y="1.9" width="13.2" height="20.2" rx="3.1" fill="#f8fbff" stroke="#7ea6c9" stroke-width="1.25"/><path d="M5.4 9.3h13.2" stroke="#7ea6c9" stroke-width="1.1" stroke-linecap="round"/><rect x="7.7" y="3.7" width="1.5" height="3.3" rx=".75" fill="#7ea6c9"/><rect x="7.7" y="11.4" width="1.5" height="4.5" rx=".75" fill="#7ea6c9"/></svg>';
+function isFridgeUser(name){ return String(name||'')===FRIDGE_USER; }
+function isFridgeWebBrowser(){
+  return !(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+}
+function resolveInitialCurrentUser(){
+  const savedName=String(localStorage.getItem('woorijipMyName')||'');
+  if(isFridgeWebBrowser()){
+    // 웹에서는 암호(🔒 변경)로 다른 가족을 직접 고른 기록이 있을 때만 그 선택을 따르고, 기본은 '냉장고'.
+    const chosen=String(localStorage.getItem(WEB_USER_CHOICE_KEY)||'');
+    if(chosen && (isFridgeUser(chosen) || family.includes(chosen))) return chosen;
+    return FRIDGE_USER;
+  }
+  return savedName || family[0];
+}
+let currentUser = resolveInitialCurrentUser();
 
 
 let ADMIN_NAME = family[0];
@@ -2339,7 +2363,7 @@ function applyRemoteFamilyMembers(value){
   ADMIN_NAME=family[0];
   familyPhones={};
   members.forEach(x=>{ if(x.phone) familyPhones[x.name]=x.phone; });
-  if(!family.includes(oldCurrent)) currentUser=family[0];
+  if(!family.includes(oldCurrent) && !isFridgeUser(oldCurrent)) currentUser=family[0]; // 웹 '냉장고' 계정 유지
   localStorage.setItem('woorijipFamily',JSON.stringify(family));
   localStorage.setItem('woorijipMyName',currentUser);
   renderFamily(); renderBackgroundFamily(); renderBackgroundDashboard(); initUserSelector(); checkAdminPermissions(); updateLocationUserName();
@@ -2494,6 +2518,22 @@ function checkAdminPermissions() {
 
 
 
+function renderCurrentUserBadge(){
+  const el=document.getElementById('currentUserBadge');
+  if(!el) return;
+  if(isFridgeUser(currentUser)){
+    el.innerHTML=FRIDGE_ICON_SVG;
+    el.classList.add('show');
+    el.setAttribute('title',FRIDGE_USER);
+    el.setAttribute('aria-label',FRIDGE_USER);
+  }else{
+    el.innerHTML='';
+    el.classList.remove('show');
+    el.removeAttribute('title');
+    el.setAttribute('aria-label','');
+  }
+}
+
 function initUserSelector() {
 
   const sel =
@@ -2504,7 +2544,18 @@ function initUserSelector() {
 
   if(sel){
 
+    // '냉장고'는 가족 구성원이 아니지만 웹 접속 계정으로 목록 맨 위에 표시한다.
+    const fridgeOption =
+      `<option value="${FRIDGE_USER}" ${isFridgeUser(currentUser)?'selected':''}>
+
+            🧊 ${FRIDGE_USER}
+
+          </option>`;
+
+
     sel.innerHTML =
+      fridgeOption +
+
       family.map(
         name =>
 
@@ -2520,6 +2571,9 @@ function initUserSelector() {
       ).join('');
 
   }
+
+
+  renderCurrentUserBadge();
 
 }
 
@@ -2543,6 +2597,10 @@ function changeCurrentUser(name) {
     'woorijipMyName',
     name
   );
+
+  if(isFridgeWebBrowser()) localStorage.setItem(WEB_USER_CHOICE_KEY,name);
+
+  initUserSelector();
 
   const __sel=document.getElementById('userSelector');
   if(__sel) __sel.disabled=true;
@@ -4423,7 +4481,7 @@ async function handleVideoSignal(payload){
 function showIncomingVideoCall(name){
   const idx=family.indexOf(name);
   const avatar=document.getElementById('videoIncomingAvatar');
-  if(avatar) avatar.innerHTML=idx>=0 ? avatarHtml(idx) : '👤';
+  if(avatar) avatar.innerHTML=idx>=0 ? avatarHtml(idx) : (isFridgeUser(name) ? FRIDGE_ICON_SVG : '👤');
   const nameEl=document.getElementById('videoIncomingName');
   if(nameEl) nameEl.textContent=name;
   document.getElementById('videoIncomingOverlay')?.classList.add('show');
@@ -7406,6 +7464,7 @@ function formatLocationTime(t){
 
 
 function getFamilyIcon(name){
+  if(isFridgeUser(name)) return FRIDGE_ICON_SVG;
   const i=family.indexOf(name);
   if(i>=0){
     const src=profileSrc(i);
@@ -7458,6 +7517,8 @@ function isLocationAdmin(){
 
 function isFamilyLocationSharingEnabled(name){
   const key=String(name||'');
+  // 냉장고(웹) 계정은 가족이 아니므로 위치를 공유/표시하지 않는다.
+  if(key===FRIDGE_USER) return false;
   if(Object.prototype.hasOwnProperty.call(locationSharingSettings,key)) return !!locationSharingSettings[key];
   // 서버 설정이 아직 없을 때도 일반 가족의 위치 공유가 꺼지지 않도록 합니다.
   // 기존 localStorage 값은 관리자 본인의 이전 ON/OFF 상태에만 사용합니다.
