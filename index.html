@@ -4347,6 +4347,14 @@ async function handleVideoSignal(payload){
   if(!videoRoomMatch(payload)) return;
 
   try{
+    // APK 수신측은 푸시로 뜬 통화가 아직 유효한지 'poll' 로 물어본다. 웹 발신자는 'ringing' 으로 답해야
+    // 상대 폰이 부재중으로 넘기지 않고 받기 화면을 유지한다. (APK 에서는 아래 주입된 'poll' 분기가 처리)
+    if(payload.type==='poll' && !window.Capacitor?.isNativePlatform?.()){
+      if(videoCallRole==='caller' && videoTargetUser===payload.from && !videoRemoteDescriptionReady){
+        sendVideoSignal({type:'ringing',from:currentUser,to:payload.from});
+      }
+      return;
+    }
     if(payload.type==='invite'){
       if(videoPeer || videoIncomingFrom){
         sendVideoSignal({type:'reject',from:currentUser,to:payload.from,reason:'busy'});
@@ -4565,6 +4573,12 @@ async function startVideoCall(){
     vstep='3 연결 객체 생성(createVideoPeer)'; createVideoPeer();
     vstep='4 통화 화면 열기(openVideoCallUI)'; openVideoCallUI(name,'상대방의 응답을 기다리는 중…');
     vstep='5 푸시 발송 및 초대 신호 전송';
+    // 웹(냉장고 브라우저 등 비-Capacitor)에서 건 통화도 상대 폰이 울리도록 FCM 푸시를 보낸다.
+    // APK 에서는 아래 sendVideoSignal 줄을 빌드 워크플로우가 래퍼로 감싸 직접 보내므로, 이 블록은 실행되지 않는다.
+    if(!window.Capacitor?.isNativePlatform?.()){
+      try{ await sb.functions.invoke('send-push',{body:{record:{sender_name:currentUser,receiver_name:name,content:'영상통화'},type:'video'}}); }
+      catch(e){ console.warn('[web-video-push]',e); }
+    }
     sendVideoSignal({type:'invite',from:currentUser,to:name});
     // v24: 푸시 발송은 APK 빌드 시 주입되는 startVideoCall 래퍼(push())가 전담한다.
     // 예전엔 여기서도 send-push를 직접 fetch로 호출해서 영상통화 한 번에 푸시가 2번씩 갔었다.
@@ -4691,6 +4705,13 @@ async function switchVideoCamera(){
 }
 
 function endVideoCall(){
+  // 웹에서 발신자가 응답 전에 끊으면 상대 폰의 벨/진동을 바로 끄도록 취소 푸시를 보낸다. (APK 래퍼와 중복되지 않게 웹에서만)
+  if(videoCallRole==='caller' && videoTargetUser && !videoRemoteDescriptionReady && !window.Capacitor?.isNativePlatform?.()){
+    try{ sb.functions.invoke('send-push',{body:{record:{sender_name:currentUser,receiver_name:videoTargetUser,content:'영상통화 취소'},type:'video_cancel'}})
+      .then(r=>console.log('[web-video-cancel]',JSON.stringify(r.data||null),r.error||null))
+      .catch(e=>console.warn('[web-video-cancel]',e)); }
+    catch(e){ console.warn('[web-video-cancel]',e); }
+  }
   if(videoTargetUser) sendVideoSignal({type:'end',from:currentUser,to:videoTargetUser});
   cleanupVideoCall('통화를 종료했습니다.');
 }
