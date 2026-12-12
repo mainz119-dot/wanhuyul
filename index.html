@@ -4633,9 +4633,11 @@ async function flushVideoIceQueue(){
 }
 
 function openVideoCallUI(name,status){
+  // 카메라가 없는 기기는 음성 전용으로 열린다
+  const audioOnly=!!(videoLocalStream && videoLocalStream.getVideoTracks().length===0);
   const title=document.getElementById('videoCallTitle');
-  if(title) title.textContent=`🎥 ${name}님과 영상통화`;
-  setVideoStatus(status||'연결 준비 중…');
+  if(title) title.textContent=audioOnly?`🎙️ ${name}님과 음성통화`:`🎥 ${name}님과 영상통화`;
+  setVideoStatus((status||'연결 준비 중…')+(audioOnly?' · 카메라 없이 음성으로 연결':''));
   document.getElementById('videoCallOverlay')?.classList.add('show');
   videoCallStartedAt=Date.now();
   clearInterval(videoTimerHandle);
