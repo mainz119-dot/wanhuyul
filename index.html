@@ -4356,6 +4356,8 @@ async function handleVideoSignal(payload){
       return;
     }
     if(payload.type==='invite'){
+      // 푸시 검증이 먼저 받기 화면을 띄운 뒤 늦게 도착한 같은 통화의 invite 는 'busy' 로 거절하지 않고 무시한다.
+      if(videoIncomingFrom===payload.from && !videoPeer && Date.now()-(window.__vvIncomingShownAt||0)<10000) return;
       if(videoPeer || videoIncomingFrom){
         sendVideoSignal({type:'reject',from:currentUser,to:payload.from,reason:'busy'});
         return;
@@ -4425,6 +4427,7 @@ function showIncomingVideoCall(name){
   const nameEl=document.getElementById('videoIncomingName');
   if(nameEl) nameEl.textContent=name;
   document.getElementById('videoIncomingOverlay')?.classList.add('show');
+  window.__vvIncomingShownAt=Date.now();
   clearTimeout(videoIncomingTimeout);
   videoIncomingTimeout=setTimeout(()=>{
     if(videoIncomingFrom===name){
