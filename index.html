@@ -7753,6 +7753,53 @@ function trailMeters(a,b){
   return 2*R*Math.asin(Math.min(1,Math.sqrt(h)));
 }
 function trailPathMeters(arr){ let m=0; for(let k=1;k<arr.length;k++) m+=trailMeters(arr[k-1],arr[k]); return m; }
+/* ── 이동 경로 이상치 완화 ───────────────────────────────────────────────
+   위치가 튀었을 때 이미 DB(family_location_history)에 저장된 점까지 경로선에
+   쓰이면 선이 엉뚱한 곳으로 튄다. 정확도가 나쁜 점(200m 초과)과 앞뒤 점에서
+   비현실적으로 떨어진 단발성 스파이크 점을 걸러 낸다. */
+const TRAIL_MAX_ACCURACY=200;   // 경로로 인정하는 최대 정확도(m)
+const TRAIL_SPIKE_MIN_DIST=500; // 스파이크 판단 최소 거리(m)
+const TRAIL_SPIKE_MAX_SPEED=55; // m/s (=시속 198km)
+
+function filterTrailPoints(raw){
+  let pts=(raw||[])
+    .filter(p=>p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&Number.isFinite(p.ms))
+    .filter(p=>!Number.isFinite(p.acc)||p.acc<=TRAIL_MAX_ACCURACY);
+  if(pts.length<3) return pts;
+  /* 1) 앞뒤 점은 가까운데 자기만 멀리 떨어진 단발성 점 제거 (최대 3회 반복) */
+  for(let pass=0;pass<3;pass++){
+    const keep=[pts[0]];
+    for(let i=1;i<pts.length-1;i++){
+      const a=keep[keep.length-1], p=pts[i], b=pts[i+1];
+      const dAP=trailMeters(a,p), dPB=trailMeters(p,b), dAB=trailMeters(a,b);
+      const sAP=dAP/Math.max(1,(p.ms-a.ms)/1000), sPB=dPB/Math.max(1,(b.ms-p.ms)/1000);
+      const spike=dAP>=TRAIL_SPIKE_MIN_DIST&&dPB>=TRAIL_SPIKE_MIN_DIST&&
+                  sAP>TRAIL_SPIKE_MAX_SPEED&&sPB>TRAIL_SPIKE_MAX_SPEED&&
+                  dAB<Math.max(300,dAP*0.3,dPB*0.3);
+      if(!spike) keep.push(p);
+    }
+    const lastPt=pts[pts.length-1];
+    if(keep[keep.length-1]!==lastPt) keep.push(lastPt);
+    if(keep.length===pts.length) break;
+    pts=keep;
+  }
+  /* 2) 맨 앞·맨 뒤에 붙은 단발성 스파이크 */
+  const spread=(arr)=>{
+    let s=0;
+    for(let i=0;i<arr.length;i++) for(let j=i+1;j<arr.length;j++) s=Math.max(s,trailMeters(arr[i],arr[j]));
+    return s;
+  };
+  let guard=0;
+  while(pts.length>=4 && guard++<3){
+    const head=pts[0], hn=pts.slice(1,4);
+    if(hn.every(n=>trailMeters(head,n)>=TRAIL_SPIKE_MIN_DIST)&&spread(hn)<=300){ pts=pts.slice(1); continue; }
+    const tail=pts[pts.length-1], tn=pts.slice(-4,-1);
+    if(tn.every(n=>trailMeters(tail,n)>=TRAIL_SPIKE_MIN_DIST)&&spread(tn)<=300){ pts=pts.slice(0,-1); continue; }
+    break;
+  }
+  return pts;
+}
+
 
 function buildTrailSegments(pts, nowMs){
   const stays=[];
@@ -7907,13 +7954,20 @@ async function showTodayTrail(){
   const name=selectedLocationDetailName;
   if(!name) return;
   const start=new Date(); start.setHours(0,0,0,0);
-  const {data,error}=await sb.from('family_location_history')
-    .select('latitude,longitude,recorded_at')
+  let {data,error}=await sb.from('family_location_history')
+    .select('latitude,longitude,accuracy,recorded_at')
     .eq('user_name',name).gte('recorded_at',start.toISOString())
     .order('recorded_at',{ascending:true}).limit(1000);
+  if(error){
+    // accuracy 컬럼이 없는 예전 스키마일 때는 정확도 없이 다시 읽는다.
+    const retry=await sb.from('family_location_history')
+      .select('latitude,longitude,recorded_at')
+      .eq('user_name',name).gte('recorded_at',start.toISOString())
+      .order('recorded_at',{ascending:true}).limit(1000);
+    data=retry.data; error=retry.error;
+  }
   if(error){alert('이동 경로를 불러오지 못했어요: '+error.message);return;}
-  const pts=(data||[]).map(r=>({lat:Number(r.latitude),lng:Number(r.longitude),ms:new Date(r.recorded_at).getTime()}))
-    .filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&Number.isFinite(p.ms));
+  const pts=filterTrailPoints((data||[]).map(r=>({lat:Number(r.latitude),lng:Number(r.longitude),ms:new Date(r.recorded_at).getTime(),acc:r.accuracy==null?null:Number(r.accuracy)})));
   if(!pts.length){alert('오늘 기록된 이동 경로가 아직 없어요.\n이동 경로는 위치가 갱신될 때부터 기록돼요.');return;}
   /* 마지막 위치 갱신 시각까지를 "현재"로 본다 (가만히 있어서 기록이 안 늘어난 시간 포함) */
   const loc=(familyLocationData||[]).find(x=>x.user_name===name);
@@ -8059,6 +8113,85 @@ async function initLocationSharingSettingsRealtime(){
     }).subscribe();
 }
 
+/* ══════════ 위치 튐(스파이크) 필터 ══════════════════════════════════════
+   실내처럼 GPS가 약한 곳에서는 기지국·와이파이 추정 좌표가 수백 m~수 km 튀는데,
+   예전에는 그 좌표를 그대로 family_locations에 저장해서 지도가 엉뚱한 곳을 가리켰다.
+   - 정확도 150m를 넘는 좌표는 저장하지 않는다. (저장된 위치가 하나도 없을 때만 예외)
+   - 직전 유효 좌표에서 순간이동한 좌표(300m 이상 + 시속 180km 초과)는 한 번 보류하고,
+     반경 150m 안의 비슷한 좌표가 한 번 더 들어오면 실제 이동으로 보고 저장한다.
+   - 걸러진 좌표는 조용히 버리고 이미 저장된 유효 위치를 그대로 둔다. (오류 알림 없음) */
+const LOC_FILTER_MAX_ACCURACY=150;   // 저장 허용 최대 정확도(m)
+const LOC_FILTER_SPIKE_DIST=300;     // 이 거리 이상 움직이면 속도로 검증(m)
+const LOC_FILTER_SPIKE_SPEED=50;     // m/s (=시속 180km)
+const LOC_FILTER_CONFIRM_RADIUS=150; // 보류한 좌표를 실제 이동으로 인정하는 반경(m)
+const LOC_FILTER_PENDING_TTL=120000; // 보류한 좌표 유효 시간(2분)
+const LOC_FILTER_KEY_PREFIX='woorijipLocFilter:';
+let locFilterState={user:'',last:null,pending:null};
+
+function locFilterMeters(lat1,lng1,lat2,lng2){
+  const R=6371000, r=x=>x*Math.PI/180;
+  const h=Math.sin(r(lat2-lat1)/2)**2+Math.cos(r(lat1))*Math.cos(r(lat2))*Math.sin(r(lng2-lng1)/2)**2;
+  return 2*R*Math.asin(Math.min(1,Math.sqrt(h)));
+}
+
+/* 서버에 이미 저장된 내 위치(기준점) — 새로 앱을 열었을 때 비교 기준으로 쓴다 */
+function locFilterSavedRow(user){
+  try{
+    const rows=(typeof familyLocationData!=='undefined'&&Array.isArray(familyLocationData))?familyLocationData:[];
+    const row=rows.find(x=>x&&x.user_name===user);
+    if(!row||row.latitude==null||row.longitude==null) return null;
+    const lat=Number(row.latitude), lng=Number(row.longitude);
+    if(!Number.isFinite(lat)||!Number.isFinite(lng)) return null;
+    const ms=row.updated_at?new Date(row.updated_at).getTime():NaN;
+    return {lat,lng,acc:Number(row.accuracy)||0,ms:Number.isFinite(ms)?ms:Date.now()};
+  }catch(e){ return null; }
+}
+
+function locFilterLoad(user){
+  if(locFilterState.user===user) return;
+  let last=null;
+  try{
+    const raw=localStorage.getItem(LOC_FILTER_KEY_PREFIX+user);
+    if(raw){
+      const j=JSON.parse(raw)||{};
+      const lat=Number(j.lat), lng=Number(j.lng);
+      if(Number.isFinite(lat)&&Number.isFinite(lng)) last={lat,lng,acc:Number(j.acc)||0,ms:Number(j.ms)||Date.now()};
+    }
+  }catch(e){}
+  if(!last) last=locFilterSavedRow(user);
+  locFilterState={user,last,pending:null};
+}
+
+function locFilterRemember(lat,lng,acc,nowMs){
+  locFilterState.last={lat,lng,acc,ms:nowMs};
+  locFilterState.pending=null;
+  try{ localStorage.setItem(LOC_FILTER_KEY_PREFIX+locFilterState.user,JSON.stringify(locFilterState.last)); }catch(e){}
+}
+
+/* 저장 전 검사: {save:true}면 저장, 아니면 조용히 건너뛴다 */
+function locFilterCheck(lat,lng,accuracy){
+  const nowMs=Date.now();
+  const acc=Number(accuracy);
+  locFilterLoad(currentUser);
+  const st=locFilterState;
+  const base=(st.last&&Number.isFinite(st.last.lat)&&Number.isFinite(st.last.lng))?st.last:null;
+  if(!base) return {save:true};  // 저장된 위치가 없으면 첫 좌표는 그대로 저장
+  if(Number.isFinite(acc)&&acc>LOC_FILTER_MAX_ACCURACY) return {save:false,reason:'low-accuracy'};
+  const dist=locFilterMeters(base.lat,base.lng,lat,lng);
+  if(dist>=LOC_FILTER_SPIKE_DIST){
+    const dt=Math.max(0,nowMs-base.ms)/1000;
+    const speed=dt>0.5?dist/dt:Infinity;
+    if(speed>LOC_FILTER_SPIKE_SPEED){
+      const p=st.pending;
+      const confirmed=!!p && (nowMs-p.ms)<=LOC_FILTER_PENDING_TTL &&
+                      locFilterMeters(p.lat,p.lng,lat,lng)<=LOC_FILTER_CONFIRM_RADIUS;
+      if(!confirmed){ st.pending={lat,lng,acc,ms:nowMs}; return {save:false,reason:'spike'}; }
+    }
+  }
+  st.pending=null;
+  return {save:true};
+}
+
 async function saveMyLocation(
   latitude,
   longitude,
@@ -8067,52 +8200,40 @@ async function saveMyLocation(
 
   if(!isFamilyLocationSharingEnabled(currentUser)) return;
 
+  const lat=Number(latitude), lng=Number(longitude), acc=Number(accuracy);
+  if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180){
+    console.warn('위치 값이 올바르지 않아 저장하지 않습니다.',latitude,longitude);
+    return;
+  }
+
+  const verdict=locFilterCheck(lat,lng,acc);
+  if(!verdict.save){
+    // 필터에 걸린 좌표는 알림 없이 버리고, 지도에는 마지막 유효 위치가 그대로 남는다.
+    console.log('[위치 필터] 저장 보류('+verdict.reason+')',lat,lng,'정확도',acc);
+    return;
+  }
+
   const {error} =
     await sb
       .from('family_locations')
       .upsert(
-
         {
-
-          user_name:
-            currentUser,
-
-          latitude,
-
-          longitude,
-
-          accuracy,
-
-          updated_at:
-            new Date()
-              .toISOString()
-
+          user_name:currentUser,
+          latitude:lat,
+          longitude:lng,
+          accuracy:Number.isFinite(acc)?acc:0,
+          updated_at:new Date().toISOString()
         },
-
-
-        {
-          onConflict:
-            'user_name'
-        }
-
+        {onConflict:'user_name'}
       );
 
-
   if(error){
-
-    console.error(
-      '위치 저장 실패:',
-      error
-    );
-
-
-    showToast(
-      '위치 저장 실패: ' +
-      error.message
-    );
-
+    console.error('위치 저장 실패:',error);
+    showToast('위치 저장 실패: '+error.message);
+    return;
   }
 
+  locFilterRemember(lat,lng,acc,Date.now());
 }
 
 
