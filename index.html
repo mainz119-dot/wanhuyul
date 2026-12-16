@@ -3698,6 +3698,11 @@ function goToPage(id){
     requestAnimationFrame(scrollToLatest);
     setTimeout(scrollToLatest,80);
     setTimeout(scrollToLatest,250);
+    /* v67: 탭을 열 때마다 최신 메시지를 서버에서 다시 읽는다(Realtime 누락 대비) */
+    if(typeof refreshGroupChat==='function'){
+      try{ refreshGroupChat({force:true}).then(scrollToLatest, ()=>{}); }catch(e){}
+      setTimeout(scrollToLatest,600);
+    }
   }
 
 }
@@ -5033,7 +5038,11 @@ async function initGroupChat(){
     }
 
 
-    sb
+    /* v67: Realtime 구독은 앱 수명 동안 한 번만 만든다(재로그인·화면 재진입 시 중복 구독 방지) */
+    if(window.__groupChatRealtimeChannel) return;
+
+
+    window.__groupChatRealtimeChannel = sb
       .channel(
         'public:family_messages'
       )
@@ -11008,6 +11017,119 @@ html body.chat-fit #dm.page.active .chat-reply-bar{position:static!important;lef
     window.addEventListener('resize',reset);
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();
+</script>
+
+<script id="chat-auto-refresh-v67">
+/* ===== v67: 가족톡 자동 새로고침 =====
+   Realtime(WebSocket)이 끊기거나 앱이 백그라운드에 있다 돌아왔을 때 가족톡에
+   새 글이 보이지 않던 문제를 막는다. 가족톡 탭을 열 때, 앱으로 돌아올 때,
+   탭을 열어 둔 동안 5초마다 최신 300건을 다시 읽어 화면을 갱신한다. */
+(function(){
+  const GROUP_REFRESH_LIMIT=300;
+  const GROUP_REFRESH_MIN_GAP=1200;  // 탭 열기+visibilitychange처럼 겹치는 호출 묶음
+  let inFlight=null;
+  let lastDoneAt=0;
+
+  function canRun(){
+    return typeof sb!=='undefined' && typeof currentUser!=='undefined' && !!currentUser;
+  }
+
+  function chatPageActive(){
+    const el=document.getElementById('chat');
+    return !!(el && el.classList.contains('active'));
+  }
+
+  function lastIdOf(list){
+    const last=(list && list.length) ? list[list.length-1] : null;
+    return last ? String(last.id) : '';
+  }
+
+  async function loadLatestGroupMessages(){
+    const {data,error}=await sb
+      .from('family_messages')
+      .select('*')
+      .order('created_at',{ascending:false})
+      .limit(GROUP_REFRESH_LIMIT);
+    if(error) throw error;
+    return Array.isArray(data) ? data.slice().reverse() : [];
+  }
+
+  async function runRefresh(){
+    if(!canRun()) return false;
+
+    const beforeLastId=lastIdOf(groupChat);
+    const beforeCount=groupChat.length;
+
+    let next;
+    try{
+      next=await loadLatestGroupMessages();
+    }catch(e){
+      console.warn('[가족톡] 새로고침 실패:', (e && e.message) ? e.message : e);
+      return false;
+    }
+
+    /* 응답이 오는 사이 로그아웃/사용자 변경이 있었으면 반영하지 않는다 */
+    if(!canRun()) return false;
+
+    const changed=(lastIdOf(next)!==beforeLastId) || (next.length!==beforeCount);
+    groupChat=next;
+
+    /* 반응(v36)·읽음 표시(v62)는 기존 함수를 그대로 쓴다. 채팅 탭이 열려 있을 때만 조회한다. */
+    if(chatPageActive()){
+      try{
+        if(typeof loadReactions==='function' && next.length){
+          await loadReactions('group', next.slice(-80).map(m=>m.id).filter(Boolean));
+        }
+      }catch(e){ console.warn('[가족톡] 반응 동기화 건너뜀:', e); }
+    }
+
+    try{ renderGroup(); }catch(e){ console.warn('[가족톡] 렌더 실패:', e); }
+    try{ updateChatTabBadge(); }catch(e){}
+
+    /* 채팅 탭을 보고 있지 않은데 새 글이 들어왔으면 홈 알림에도 남긴다 */
+    if(changed && !chatPageActive()){
+      try{ if(typeof syncExistingGroupNotifications==='function') syncExistingGroupNotifications(); }catch(e){}
+    }
+
+    return true;
+  }
+
+  /* 여러 곳(탭 열기·visibilitychange·5초 주기)에서 동시에 불려도 조회는 한 번만 돈다 */
+  window.refreshGroupChat=function(opts){
+    opts=opts || {};
+    if(inFlight) return inFlight;
+    if(!opts.force && (Date.now()-lastDoneAt)<GROUP_REFRESH_MIN_GAP) return Promise.resolve(true);
+
+    inFlight=runRefresh().then(
+      r=>{ lastDoneAt=Date.now(); inFlight=null; return r; },
+      e=>{ lastDoneAt=Date.now(); inFlight=null; console.warn('[가족톡] 새로고침 예외:', e); return false; }
+    );
+    return inFlight;
+  };
+
+  /* 1) 앱/브라우저로 돌아왔을 때 */
+  document.addEventListener('visibilitychange',()=>{
+    if(document.visibilityState==='visible'){
+      try{ window.refreshGroupChat({force:true}); }catch(e){}
+    }
+  });
+  window.addEventListener('pageshow',()=>{
+    try{ window.refreshGroupChat(); }catch(e){}
+  });
+
+  /* 2) 가족톡 탭을 열어 둔 동안 5초마다 — Realtime이 끊겨도 새 글이 바로 보이게 */
+  setInterval(()=>{
+    try{
+      if(document.visibilityState!=='visible') return;
+      if(!chatPageActive()) return;
+      window.refreshGroupChat();
+    }catch(e){}
+  },5000);
+
+  /* 3) 첫 조회가 실패했거나 늦게 끝났을 때를 위한 안전망 */
+  setTimeout(()=>{ try{ window.refreshGroupChat({force:true}); }catch(e){} },3500);
+  setTimeout(()=>{ try{ window.refreshGroupChat({force:true}); }catch(e){} },9000);
 })();
 </script>
 </body>
