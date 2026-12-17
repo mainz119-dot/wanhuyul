@@ -119,6 +119,8 @@ for(const name of fs.readdirSync(root)){
   if(excluded.has(name)) continue;
   fs.cpSync(path.join(root,name),path.join(out,name),{recursive:true});
 }
+/* v80: 시간대별 아이콘 원본 PNG(launcher-icons)는 APK 리소스로만 쓰고 웹 자산(www)에는 넣지 않는다. */
+fs.rmSync(path.join(out,'assets','launcher-icons'),{recursive:true,force:true});
 const htmlPath=path.join(out,'index.html');
 let html=fs.readFileSync(htmlPath,'utf8');
 /* v55: patch the ORIGINAL app functions in the generated HTML.
@@ -1074,7 +1076,58 @@ npm run build
 npx cap add android
 npx cap sync android
 cat > scripts/patch-android.mjs <<'EOF2'
-import fs from 'node:fs';const m='android/app/src/main/AndroidManifest.xml';let s=fs.readFileSync(m,'utf8');const perms=['ACCESS_COARSE_LOCATION','ACCESS_FINE_LOCATION','ACCESS_BACKGROUND_LOCATION','FOREGROUND_SERVICE','FOREGROUND_SERVICE_LOCATION','POST_NOTIFICATIONS','CAMERA','RECORD_AUDIO','MODIFY_AUDIO_SETTINGS','USE_FULL_SCREEN_INTENT','VIBRATE','SYSTEM_ALERT_WINDOW','RECEIVE_BOOT_COMPLETED','REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'];for(const p of perms){const line=`<uses-permission android:name="android.permission.${p}" />`;if(!s.includes(`android.permission.${p}`))s=s.replace('<application',line+'\n    <application');}if(!s.includes('NativeLocationService'))s=s.replace('</application>','<service android:name=".NativeLocationService" android:exported="false" android:foregroundServiceType="location" />\n  <service android:name=".MyFirebaseService" android:exported="false"><intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter></service>\n  <service android:name=\".CallRingService\" android:exported=\"false\" android:foregroundServiceType=\"shortService\" />\n  <receiver android:name=\".CallActionReceiver\" android:exported=\"false\" />\n  <receiver android:name=\".BootReceiver\" android:exported=\"true\"><intent-filter><action android:name=\"android.intent.action.BOOT_COMPLETED\"/><action android:name=\"android.intent.action.MY_PACKAGE_REPLACED\"/></intent-filter></receiver>\n  </application>');fs.writeFileSync(m,s);
+import fs from 'node:fs';
+const m='android/app/src/main/AndroidManifest.xml';
+let s=fs.readFileSync(m,'utf8');
+const perms=['ACCESS_COARSE_LOCATION','ACCESS_FINE_LOCATION','ACCESS_BACKGROUND_LOCATION','FOREGROUND_SERVICE','FOREGROUND_SERVICE_LOCATION','POST_NOTIFICATIONS','CAMERA','RECORD_AUDIO','MODIFY_AUDIO_SETTINGS','USE_FULL_SCREEN_INTENT','VIBRATE','SYSTEM_ALERT_WINDOW','RECEIVE_BOOT_COMPLETED','REQUEST_IGNORE_BATTERY_OPTIMIZATIONS'];
+for(const p of perms){
+  const line=`<uses-permission android:name="android.permission.${p}" />`;
+  if(!s.includes(`android.permission.${p}`))s=s.replace('<application',line+'\n    <application');
+}
+if(!s.includes('NativeLocationService')){
+  s=s.replace('</application>',
+    '<service android:name=".NativeLocationService" android:exported="false" android:foregroundServiceType="location" />\n'+
+    '  <service android:name=".MyFirebaseService" android:exported="false"><intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter></service>\n'+
+    '  <service android:name=".CallRingService" android:exported="false" android:foregroundServiceType="shortService" />\n'+
+    '  <receiver android:name=".CallActionReceiver" android:exported="false" />\n'+
+    '  <receiver android:name=".BootReceiver" android:exported="true"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.intent.action.TIME_SET"/><action android:name="android.intent.action.TIMEZONE_CHANGED"/></intent-filter></receiver>\n'+
+    '  </application>');
+}
+/* v80: 시간대별 동적 앱 아이콘.
+   - MainActivity: MAIN/LAUNCHER 인텐트 필터를 떼고 exported="true" 와 기존 동작(딥링크/알림 클릭)은 유지.
+   - activity-alias 3개(LauncherMorning/Afternoon/Night) 중 매니페스트 기본값은 LauncherNight 하나만 enabled=true. */
+if(!s.includes('LauncherMorning')){
+  const actRe=/<activity\b[^>]*android:name="(?:\.|com\.woorijip\.family\.)MainActivity"[^>]*>[\s\S]*?<\/activity>/;
+  const actMatch=s.match(actRe);
+  if(!actMatch){console.error('[v80] MainActivity activity block not found in AndroidManifest.xml');process.exit(1);}
+  let act=actMatch[0];
+  const inner=act.slice(act.indexOf('>')+1, act.lastIndexOf('</activity>'));
+  const inner2=inner.replace(/<intent-filter\b[^>]*>[\s\S]*?<\/intent-filter>/g, block=>{
+    const isLauncher=block.includes('android.intent.action.MAIN')&&block.includes('android.intent.category.LAUNCHER');
+    return isLauncher?'':block;
+  });
+  if(inner2===inner){console.error('[v80] MAIN/LAUNCHER intent-filter not found in MainActivity');process.exit(1);}
+  act=act.replace(inner,inner2);
+  if(!/android:exported\s*=\s*"true"/.test(act))act=act.replace(/android:name="(?:\.|com\.woorijip\.family\.)MainActivity"/,'android:name=".MainActivity" android:exported="true"');
+  s=s.replace(actMatch[0],act);
+  const aliases=[
+    ['LauncherMorning','ic_launcher_morning',false],
+    ['LauncherAfternoon','ic_launcher_afternoon',false],
+    ['LauncherNight','ic_launcher_night',true]
+  ].map(([cls,icon,enabled])=>
+    '  <activity-alias android:name=".'+cls+'" android:targetActivity=".MainActivity" android:exported="true" android:enabled="'+(enabled?'true':'false')+'" android:label="@string/app_name" android:icon="@mipmap/'+icon+'">\n'+
+    '      <intent-filter>\n'+
+    '          <action android:name="android.intent.action.MAIN" />\n'+
+    '          <category android:name="android.intent.category.LAUNCHER" />\n'+
+    '      </intent-filter>\n'+
+    '  </activity-alias>\n'
+  ).join('');
+  s=s.replace('</application>',aliases+'  </application>');
+}
+fs.writeFileSync(m,s);
+const aliasCount=(s.match(/<activity-alias\b/g)||[]).length;
+console.log('[v80] manifest patched: aliases='+aliasCount);
+if(aliasCount!==3)process.exit(1);
 EOF2
 test -f scripts/patch-android.mjs
 node --check scripts/patch-android.mjs
@@ -1087,6 +1140,7 @@ root.write_text(s)
 app=Path('android/app/build.gradle');s=app.read_text();deps=[]
 if 'play-services-location' not in s:deps.append("implementation 'com.google.android.gms:play-services-location:21.3.0'")
 if 'firebase-messaging' not in s:deps.append("implementation 'com.google.firebase:firebase-messaging:24.1.0'")
+if 'work-runtime' not in s:deps.append("implementation 'androidx.work:work-runtime:2.9.1'")
 if deps:s+='\n\ndependencies {\n'+'\n'.join('  '+d for d in deps)+'\n}\n'
 if 'com.google.gms.google-services' not in s:s+="\napply plugin: 'com.google.gms.google-services'\n"
 app.write_text(s)
@@ -1977,11 +2031,69 @@ public class IconGen{
 }
 EOF2
 java -Djava.awt.headless=true IconGen.java icon-master.jpg android/app/src/main/res
+# v80: 시간대별 동적 앱 아이콘 원본(아침·점심·밤)은 JDK로 모든 해상도 + Adaptive Icon 전경을 만든다.
+# 원본은 assets/launcher-icons/*.png (1024x1024). Adaptive 배경색은 각 그림 위쪽 하늘색 평균과 맞춘다.
+cat > DynamicIconGen.java <<'EOF2'
+import java.awt.*;import java.awt.geom.*;import java.awt.image.*;import java.io.*;import javax.imageio.*;
+public class DynamicIconGen{
+  static BufferedImage master;static int bgR=255,bgG=255,bgB=255;
+  static BufferedImage scaled(int d){
+    BufferedImage cur=master;
+    while(cur.getWidth()/2>=d){
+      BufferedImage n=new BufferedImage(cur.getWidth()/2,cur.getHeight()/2,BufferedImage.TYPE_INT_ARGB);
+      Graphics2D g=n.createGraphics();g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+      g.drawImage(cur,0,0,n.getWidth(),n.getHeight(),null);g.dispose();cur=n;
+    }
+    BufferedImage out=new BufferedImage(d,d,BufferedImage.TYPE_INT_ARGB);
+    Graphics2D g=out.createGraphics();g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+    g.drawImage(cur,0,0,d,d,null);g.dispose();return out;
+  }
+  // shape 0: 배경 없음(Adaptive 전경), 1: 둥근 사각형 배경(레거시), 2: 원형 배경(레거시 round)
+  static BufferedImage make(int size,double diaRatio,int shape){
+    BufferedImage out=new BufferedImage(size,size,BufferedImage.TYPE_INT_ARGB);
+    Graphics2D g=out.createGraphics();
+    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+    g.setColor(new Color(bgR,bgG,bgB));
+    if(shape==1)g.fill(new RoundRectangle2D.Double(0,0,size,size,size*0.44,size*0.44));
+    if(shape==2)g.fill(new Ellipse2D.Double(0,0,size,size));
+    int d=(int)Math.round(size*diaRatio);int off=(size-d)/2;
+    BufferedImage layer=new BufferedImage(size,size,BufferedImage.TYPE_INT_ARGB);
+    Graphics2D l=layer.createGraphics();
+    l.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
+    l.fill(new Ellipse2D.Double(off,off,d,d));
+    l.setComposite(AlphaComposite.SrcIn);
+    l.drawImage(scaled(d),off,off,null);l.dispose();
+    g.drawImage(layer,0,0,null);g.dispose();return out;
+  }
+  static void save(BufferedImage im,File dir,String name)throws Exception{dir.mkdirs();ImageIO.write(im,"png",new File(dir,name));}
+  public static void main(String[] a)throws Exception{
+    // args: <원본 png> <res 디렉터리> <slot: morning|afternoon|night> <배경 hex RRGGBB>
+    System.setProperty("java.awt.headless","true");
+    master=ImageIO.read(new File(a[0]));File res=new File(a[1]);String slot=a[2];String hex=a[3];
+    bgR=Integer.parseInt(hex.substring(0,2),16);bgG=Integer.parseInt(hex.substring(2,4),16);bgB=Integer.parseInt(hex.substring(4,6),16);
+    String[] dens={"mdpi","hdpi","xhdpi","xxhdpi","xxxhdpi"};double[] sc={1,1.5,2,3,4};
+    for(int i=0;i<dens.length;i++){
+      File dir=new File(res,"mipmap-"+dens[i]);
+      int s=(int)Math.round(48*sc[i]),f=(int)Math.round(108*sc[i]);
+      save(make(s,0.84,1),dir,"ic_launcher_"+slot+".png");
+      save(make(s,0.92,2),dir,"ic_launcher_"+slot+"_round.png");
+      save(make(f,72.0/108.0,0),dir,"woorijip_fg_"+slot+".png");
+    }
+    System.out.println("dynamic icons generated: "+slot);
+  }
+}
+EOF2
+java -Djava.awt.headless=true DynamicIconGen.java assets/launcher-icons/wanhuyul-family-morning.png android/app/src/main/res morning 99B2CA
+java -Djava.awt.headless=true DynamicIconGen.java assets/launcher-icons/wanhuyul-family-afternoon.png android/app/src/main/res afternoon 3C8DD0
+java -Djava.awt.headless=true DynamicIconGen.java assets/launcher-icons/wanhuyul-family-night.png android/app/src/main/res night 051836
 mkdir -p android/app/src/main/res/mipmap-anydpi-v26 android/app/src/main/res/values
 cat > android/app/src/main/res/values/woorijip_icon.xml <<'EOF2'
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="woorijip_icon_bg">#FFFFFF</color>
+    <color name="woorijip_icon_bg_morning">#99B2CA</color>
+    <color name="woorijip_icon_bg_afternoon">#3C8DD0</color>
+    <color name="woorijip_icon_bg_night">#051836</color>
 </resources>
 EOF2
 cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'EOF2'
@@ -1992,6 +2104,17 @@ cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'EOF2'
 </adaptive-icon>
 EOF2
 cp android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+# v80: 시간대별 Adaptive Icon XML (ic_launcher_<slot>.xml / ic_launcher_<slot>_round.xml)
+for slot in morning afternoon night; do
+  cat > android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_${slot}.xml <<EOF3
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/woorijip_icon_bg_${slot}"/>
+    <foreground android:drawable="@mipmap/woorijip_fg_${slot}"/>
+</adaptive-icon>
+EOF3
+  cp android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_${slot}.xml android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_${slot}_round.xml
+done
 sed -i -E 's#(<string name="(app_name|title_activity_main)">)[^<]*(</string>)#\1완후율\3#' android/app/src/main/res/values/strings.xml
 grep -n "app_name\|title_activity_main" android/app/src/main/res/values/strings.xml
 ls android/app/src/main/res/mipmap-xxxhdpi
@@ -2185,6 +2308,11 @@ public class MainActivity extends BridgeActivity{
     }catch(Throwable e){android.util.Log.w("WoorijipInsets","applySystemBarIcons",e);}
   }
   static volatile boolean inForeground=false;
+  // v80: 포그라운드 액티비티 수 추적 — 시간대별 아이콘 전환은 앱이 백그라운드일 때만 한다(포그라운드에서 alias를 끄면 프로세스가 종료될 수 있음).
+  static volatile int startedActivities=0;
+  public static boolean isAppForeground(){return startedActivities>0;}
+  @Override public void onStart(){super.onStart();startedActivities++;try{IconSwitcher.ensureScheduled(this);}catch(Throwable e){android.util.Log.w("WoorijipIcon","onStart",e);}}
+  @Override public void onStop(){super.onStop();try{if(startedActivities>0)startedActivities--;if(startedActivities==0)IconSwitcher.onAppBackgrounded(this);}catch(Throwable e){android.util.Log.w("WoorijipIcon","onStop",e);}}
   @Override public void onResume(){super.onResume();inForeground=true;try{CallOverlay.hide();}catch(Exception ignored){}if(permChainStarted&&permPrompts>0&&permPrompts<4)new Handler(Looper.getMainLooper()).postDelayed(this::permStep,1200);}
   @Override public void onPause(){inForeground=false;super.onPause();}
   // v64: 앱이 꺼진 상태에서도 통화 알림/위치 공유가 동작하려면 알림 허용 + '다른 앱 위에 표시' + '배터리 제한 없음' 이 필요하다.
@@ -2612,17 +2740,174 @@ cat > android/app/src/main/java/com/woorijip/family/BootReceiver.java <<'EOF2'
 package com.woorijip.family;
 import android.content.*;
 // v64: 폰을 다시 켠 뒤/앱을 업데이트한 뒤에도, 위치 공유가 켜져 있었다면 앱을 열지 않아도 위치 서비스를 다시 시작한다.
+// v80: 부팅/앱 업데이트/시간·시간대 변경 때마다 시간대별 아이콘 워커를 다시 예약하고, 필요하면 아이콘을 전환한다.
 public class BootReceiver extends BroadcastReceiver{
   @Override public void onReceive(Context ctx,Intent intent){
     try{
       String a=intent==null?null:intent.getAction();
-      if(!Intent.ACTION_BOOT_COMPLETED.equals(a)&&!Intent.ACTION_MY_PACKAGE_REPLACED.equals(a))return;
-      SharedPreferences p=ctx.getSharedPreferences("woorijip_native",0);
-      if(p.getBoolean("location_enabled",false)&&!p.getString("user_name","").isEmpty()){
-        androidx.core.content.ContextCompat.startForegroundService(ctx,new Intent(ctx,NativeLocationService.class));
-        android.util.Log.d("WoorijipGPS","BootReceiver restarted location service");
+      boolean boot=Intent.ACTION_BOOT_COMPLETED.equals(a)||Intent.ACTION_MY_PACKAGE_REPLACED.equals(a);
+      boolean timeChange=Intent.ACTION_TIME_CHANGED.equals(a)||Intent.ACTION_TIMEZONE_CHANGED.equals(a);
+      if(!boot&&!timeChange)return;
+      if(boot){
+        SharedPreferences p=ctx.getSharedPreferences("woorijip_native",0);
+        if(p.getBoolean("location_enabled",false)&&!p.getString("user_name","").isEmpty()){
+          androidx.core.content.ContextCompat.startForegroundService(ctx,new Intent(ctx,NativeLocationService.class));
+          android.util.Log.d("WoorijipGPS","BootReceiver restarted location service");
+        }
       }
+      IconSwitcher.ensureScheduled(ctx);
+      IconSwitcher.applyIfNeeded(ctx);
     }catch(Exception e){android.util.Log.w("WoorijipGPS","BootReceiver",e);}
+  }
+}
+EOF2
+cat > android/app/src/main/java/com/woorijip/family/IconSwitcher.java <<'EOF2'
+package com.woorijip.family;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.util.Log;
+import androidx.work.ExistingPeriodicWorkPolicy;
+import androidx.work.ExistingWorkPolicy;
+import androidx.work.OneTimeWorkRequest;
+import androidx.work.PeriodicWorkRequest;
+import androidx.work.WorkManager;
+import java.util.Calendar;
+import java.util.concurrent.TimeUnit;
+
+// v80: 시간대별 동적 앱 아이콘(아침 06~10시, 점심/낮 11~18시, 밤 19~05시).
+// 안전 규칙:
+//  - 앱이 포그라운드일 때 활성 launcher activity-alias를 끄면 시스템이 프로세스를 즉시 종료할 수 있으므로
+//    전환은 앱이 백그라운드일 때만(onStop, WorkManager, BootReceiver) 수행한다.
+//  - 이미 현재 시간대의 alias가 활성화되어 있으면 아무것도 호출하지 않는다(런처 깜박임 방지).
+//  - 전환은 항상 DONT_KILL_APP 플래그로, 새 alias를 먼저 켠 뒤 기존 alias를 끈다.
+public final class IconSwitcher{
+  static final String TAG="WoorijipIcon";
+  public static final int MORNING=0,AFTERNOON=1,NIGHT=2;
+  static final String[] ALIAS_CLASS={"com.woorijip.family.LauncherMorning","com.woorijip.family.LauncherAfternoon","com.woorijip.family.LauncherNight"};
+  static final String[] SLOT_NAME={"morning","afternoon","night"};
+  static final String WORK_NEXT="woorijip_icon_slot_next";
+  static final String WORK_HOURLY="woorijip_icon_slot_hourly";
+  // AndroidManifest.xml에서 android:enabled="true"로 선언된 기본 alias (나머지 둘은 false)
+  static final int DEFAULT_SLOT=NIGHT;
+
+  private IconSwitcher(){}
+
+  /** 기기 로컬 시각 기준 시간대: 6~10시 아침, 11~18시 점심/낮, 그 외(19~5시) 밤. */
+  public static int slotForHour(int hour){
+    if(hour>=6&&hour<11)return MORNING;
+    if(hour>=11&&hour<19)return AFTERNOON;
+    return NIGHT;
+  }
+
+  public static int slotForTime(long millis){
+    Calendar c=Calendar.getInstance();
+    c.setTimeInMillis(millis);
+    return slotForHour(c.get(Calendar.HOUR_OF_DAY));
+  }
+
+  /** 다음 전환 시각(06:00, 11:00, 19:00)까지 남은 ms. 항상 1000ms 이상. */
+  public static long millisUntilNextTransition(long nowMillis){
+    Calendar next=Calendar.getInstance();
+    next.setTimeInMillis(nowMillis);
+    next.set(Calendar.MINUTE,0);next.set(Calendar.SECOND,0);next.set(Calendar.MILLISECOND,0);
+    next.add(Calendar.HOUR_OF_DAY,1);
+    for(int i=0;i<25;i++){
+      int h=next.get(Calendar.HOUR_OF_DAY);
+      if(h==6||h==11||h==19)break;
+      next.add(Calendar.HOUR_OF_DAY,1);
+    }
+    long delay=next.getTimeInMillis()-nowMillis;
+    return Math.max(1000L,delay);
+  }
+
+  static boolean isAliasEnabled(PackageManager pm,ComponentName cn,int slot){
+    int st=pm.getComponentEnabledSetting(cn);
+    if(st==PackageManager.COMPONENT_ENABLED_STATE_ENABLED)return true;
+    if(st==PackageManager.COMPONENT_ENABLED_STATE_DEFAULT)return slot==DEFAULT_SLOT;
+    return false; // DISABLED / DISABLED_USER / DISABLED_UNTIL_USED
+  }
+
+  /** 현재 시간대와 활성 alias가 다를 때만 전환한다. 포그라운드면 하지 않는다. */
+  public static synchronized boolean applyIfNeeded(Context ctx){
+    if(ctx==null)return false;
+    if(MainActivity.isAppForeground()){Log.d(TAG,"foreground - icon switch deferred");return false;}
+    try{
+      int target=slotForTime(System.currentTimeMillis());
+      PackageManager pm=ctx.getPackageManager();
+      ComponentName[] cns=new ComponentName[3];
+      boolean[] cur=new boolean[3];
+      boolean needs=false;
+      for(int i=0;i<3;i++){
+        cns[i]=new ComponentName(ctx.getPackageName(),ALIAS_CLASS[i]);
+        cur[i]=isAliasEnabled(pm,cns[i],i);
+        if(cur[i]!=(i==target))needs=true;
+      }
+      if(!needs)return false;
+      // 새 아이콘을 먼저 켜고 나머지를 끈다. DONT_KILL_APP 필수.
+      if(!cur[target])pm.setComponentEnabledSetting(cns[target],PackageManager.COMPONENT_ENABLED_STATE_ENABLED,PackageManager.DONT_KILL_APP);
+      for(int i=0;i<3;i++){
+        if(i!=target&&cur[i]&&pm.getComponentEnabledSetting(cns[i])!=PackageManager.COMPONENT_ENABLED_STATE_DISABLED){
+          pm.setComponentEnabledSetting(cns[i],PackageManager.COMPONENT_ENABLED_STATE_DISABLED,PackageManager.DONT_KILL_APP);
+        }
+      }
+      try{ctx.getSharedPreferences("woorijip_native",0).edit().putInt("icon_slot",target).putString("icon_slot_name",SLOT_NAME[target]).apply();}catch(Throwable ignored){}
+      Log.d(TAG,"icon slot -> "+SLOT_NAME[target]);
+      return true;
+    }catch(Throwable t){
+      Log.w(TAG,"applyIfNeeded",t);
+      return false;
+    }
+  }
+
+  /** 다음 전환 시각(06/11/19시) 1회 워커 + 1시간 주기 보조 워커를 예약한다. */
+  public static void ensureScheduled(Context ctx){
+    try{
+      Context app=ctx.getApplicationContext();
+      scheduleNext(ctx);
+      PeriodicWorkRequest p=new PeriodicWorkRequest.Builder(IconSwitchWorker.class,1,TimeUnit.HOURS).build();
+      WorkManager.getInstance(app).enqueueUniquePeriodicWork(WORK_HOURLY,ExistingPeriodicWorkPolicy.KEEP,p);
+    }catch(Throwable t){Log.w(TAG,"ensureScheduled",t);}
+  }
+
+  public static void scheduleNext(Context ctx){
+    try{
+      Context app=ctx.getApplicationContext();
+      long delay=millisUntilNextTransition(System.currentTimeMillis());
+      OneTimeWorkRequest r=new OneTimeWorkRequest.Builder(IconSwitchWorker.class).setInitialDelay(delay,TimeUnit.MILLISECONDS).build();
+      WorkManager.getInstance(app).enqueueUniqueWork(WORK_NEXT,ExistingWorkPolicy.REPLACE,r);
+    }catch(Throwable t){Log.w(TAG,"scheduleNext",t);}
+  }
+
+  /** MainActivity.onStop()에서 포그라운드 액티비티가 0이 되면 호출된다. */
+  public static void onAppBackgrounded(Context ctx){
+    applyIfNeeded(ctx);
+    scheduleNext(ctx);
+  }
+}
+EOF2
+cat > android/app/src/main/java/com/woorijip/family/IconSwitchWorker.java <<'EOF2'
+package com.woorijip.family;
+import android.content.Context;
+import android.util.Log;
+import androidx.annotation.NonNull;
+import androidx.work.Worker;
+import androidx.work.WorkerParameters;
+
+// v80: 시간대 전환 워커. 앱이 포그라운드면 전환하지 않고 onStop(백그라운드 전환 시점)으로 미루며, 다음 전환 워커를 계속 이어 예약한다.
+public class IconSwitchWorker extends Worker{
+  public IconSwitchWorker(@NonNull Context ctx,@NonNull WorkerParameters params){super(ctx,params);}
+  @NonNull @Override public Result doWork(){
+    Context ctx=getApplicationContext();
+    try{
+      if(MainActivity.isAppForeground()){
+        Log.d("WoorijipIcon","worker: app foreground - defer to onStop");
+      }else{
+        IconSwitcher.applyIfNeeded(ctx);
+      }
+      IconSwitcher.scheduleNext(ctx);
+    }catch(Throwable t){Log.w("WoorijipIcon","worker",t);}
+    return Result.success();
   }
 }
 EOF2
@@ -2636,8 +2921,8 @@ import re
 from pathlib import Path
 p = Path('android/app/build.gradle')
 s = p.read_text()
-s = re.sub(r'versionCode\s+\d+', 'versionCode 79', s, count=1)
-s = re.sub(r'versionName\s+"[^"]*"', 'versionName "7.9"', s, count=1)
+s = re.sub(r'versionCode\s+\d+', 'versionCode 80', s, count=1)
+s = re.sub(r'versionName\s+"[^"]*"', 'versionName "8.0"', s, count=1)
 p.write_text(s)
 print('[v78] version bumped:', [l.strip() for l in s.splitlines() if 'versionCode' in l or 'versionName' in l][:2])
 PY
