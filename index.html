@@ -7764,21 +7764,48 @@ function trailMeters(a,b){
 function trailPathMeters(arr){ let m=0; for(let k=1;k<arr.length;k++) m+=trailMeters(arr[k-1],arr[k]); return m; }
 /* ── 이동 경로 이상치 완화 ───────────────────────────────────────────────
    위치가 튀었을 때 이미 DB(family_location_history)에 저장된 점까지 경로선에
-   쓰이면 선이 엉뚱한 곳으로 튄다. 정확도가 나쁜 점(200m 초과), 일괄 저장(burst)된
-   뒤섞인 점, 비현실적으로 빠르게 움직인 점, 단발성 스파이크 점을 걸러 낸다. */
-const TRAIL_MAX_ACCURACY=200;   // 경로로 인정하는 최대 정확도(m)
+   쓰이면 선이 엉뚱한 곳으로 튄다. 정확도가 나쁜 점(50m 초과), 일괄 저장(burst)된
+   뒤섞인 점, 비현실적으로 빠르게 움직인 점, 단발성 스파이크 점, 짧은 시간에
+   다녀온 왕복(삼각형) 튐을 걸러 낸다. */
+const TRAIL_MAX_ACCURACY=50;    // 경로로 인정하는 최대 정확도(m)
+const TRAIL_ACCURACY_FALLBACK=[100,Infinity]; // 남는 점이 2개 미만이면 이 순서로 완화(마지막은 제한 없음)
 const TRAIL_SPIKE_MIN_DIST=500; // 스파이크 판단 최소 거리(m)
 const TRAIL_SPIKE_MAX_SPEED=55; // m/s (=시속 198km)
 const TRAIL_BURST_WINDOW_MS=5000; // 일괄 저장(burst) 판정 시간 창(ms)
 const TRAIL_BURST_MIN_JUMPS=2;    // 창 안에서 500m 점프가 이만큼 보이면 burst
 const TRAIL_BURST_GAP_MS=1000;    // 같은 순간에 몰려 들어온 점(업로드 버스트) 간격 기준
+const TRAIL_LOOP_MAX_DIST=150;    // 왕복 튐: A~C 직선거리 상한(m)
+const TRAIL_LOOP_MAX_MS=180000;   // 왕복 튐: A~C 시간차 상한(ms) = 3분
+const TRAIL_LOOP_MIN_DEV=50;      // 왕복 튐: A~C 연결선에서 벗어난 거리(m)
+const TRAIL_LOOP_MIN_EXTRA=80;    // 왕복 튐: 경로 길이가 A~C 보다 더 긴 거리(m) = 나갔다 돌아온 흔적
+const TRAIL_LOOP_SKIP_MAX=3;      // 왕복 튐: A와 C 사이에 건너뛰는 점 수
+
+/* p 에서 선분 a~c 까지의 거리(m). 국소 평면 근사(위도 1도 110,574m) 사용 */
+function trailSegDist(p,a,c){
+  const my=110574, mx=111320*Math.cos(a.lat*Math.PI/180);
+  const ax=a.lng*mx, ay=a.lat*my, cx=c.lng*mx, cy=c.lat*my, px=p.lng*mx, py=p.lat*my;
+  const dx=cx-ax, dy=cy-ay, L2=dx*dx+dy*dy;
+  if(L2<=1e-9) return Math.hypot(px-ax,py-ay);
+  let t=((px-ax)*dx+(py-ay)*dy)/L2;
+  if(t<0) t=0; else if(t>1) t=1;
+  return Math.hypot(px-(ax+t*dx),py-(ay+t*dy));
+}
 
 function filterTrailPoints(raw){
-  let pts=(raw||[])
+  /* 0-0) 정확도 필터: 50m 를 넘는 점은 경로에서 뺀다. 그래도 남는 점이 2개
+     미만이면 100m, 그다음 제한 없음 순으로 완화해 경로가 통째로 사라지지 않게 한다. */
+  const all=(raw||[])
     .filter(p=>p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&Number.isFinite(p.ms))
-    .filter(p=>!Number.isFinite(p.acc)||p.acc<=TRAIL_MAX_ACCURACY)
     .slice()
     .sort((a,b)=>a.ms-b.ms);   // recorded_at 오름차순 보장
+  const byAcc=(cap)=>all.filter(p=>!Number.isFinite(p.acc)||p.acc<=cap);
+  let pts=byAcc(TRAIL_MAX_ACCURACY);
+  if(pts.length<2){
+    for(const cap of TRAIL_ACCURACY_FALLBACK){
+      pts=byAcc(cap);
+      if(pts.length>=2) break;
+    }
+  }
   if(pts.length<3) return pts;
   /* 0) 맨 앞·맨 뒤에 붙은 단발성 스파이크 먼저 정리 ─────────────────
      맨 앞 점이 스파이크면 그 점이 기준점(anchor)이 되어 뒤따르는 정상 점까지
@@ -7874,9 +7901,55 @@ function filterTrailPoints(raw){
     if(keep.length===pts.length) break;
     pts=keep;
   }
-  /* 4) 걸러낸 뒤 다시 맨 앞·맨 뒤 스파이크 정리 */
+  /* 4) 짧은 왕복(삼각형) 튐 제거 ─────────────────────────────────────
+     집을 막 나설 때나 새벽에 잠깐 다녀온 것처럼 A → (멀리) B → 다시 A 근처 C 로
+     짧은 시간에 돌아오는 점은 실제 이동이 아니라 GPS 가 잠깐 다른 곳을 잡은 것이다.
+     A~C 가 150m 이내이고 3분 이내인데, 중간 점이 A~C 연결선에서 50m 넘게 벗어나고
+     실제로 걸은 거리가 A~C 보다 80m 이상 길면(나갔다 돌아온 흔적) 중간 점을 버리고
+     A~C 를 곧게 잇는다.
+     실제로 걸어·차로 3분 이상 걸려 돌아오는 길이나 150m 넘는 직진 이동은 남는다. */
+  pts=dropRoundTripSpikes(pts);
+  /* 5) 걸러낸 뒤 다시 맨 앞·맨 뒤 스파이크 정리 */
   pts=trimEnds(pts);
   return pts;
+}
+
+function dropRoundTripSpikes(arr){
+  let cur=arr;
+  for(let pass=0;pass<3;pass++){
+    const drop=new Array(cur.length).fill(false);
+    let hit=false;
+    for(let a=0;a<cur.length-2;a++){
+      if(drop[a]) continue;
+      for(let skip=1;skip<=TRAIL_LOOP_SKIP_MAX;skip++){
+        const c=a+skip+1;
+        if(c>=cur.length) break;
+        if(drop[c]) continue;
+        if(cur[c].ms-cur[a].ms>TRAIL_LOOP_MAX_MS) continue;
+        if(trailMeters(cur[a],cur[c])>TRAIL_LOOP_MAX_DIST) continue;
+        const mid={lat:(cur[a].lat+cur[c].lat)/2,lng:(cur[a].lng+cur[c].lng)/2};
+        let dev=0, path=0;
+        for(let k=a+1;k<c;k++){
+          const p=cur[k];
+          const d=Math.max(trailSegDist(p,cur[a],cur[c]),trailMeters(p,mid));
+          if(d>dev) dev=d;
+          path+=trailMeters(cur[k-1],p);
+        }
+        path+=trailMeters(cur[c-1],cur[c]);
+        const dAC=trailMeters(cur[a],cur[c]);
+        if(dev<TRAIL_LOOP_MIN_DEV) continue;
+        if(path-dAC<TRAIL_LOOP_MIN_EXTRA) continue;
+        for(let k=a+1;k<c;k++) drop[k]=true;
+        hit=true;
+      }
+    }
+    if(!hit) break;
+    const next=[];
+    for(let i=0;i<cur.length;i++) if(!drop[i]) next.push(cur[i]);
+    if(next.length<2) break;   // 다 지워지면 원래 배열 유지
+    cur=next;
+  }
+  return cur;
 }
 
 
