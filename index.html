@@ -7764,10 +7764,19 @@ function trailMeters(a,b){
 function trailPathMeters(arr){ let m=0; for(let k=1;k<arr.length;k++) m+=trailMeters(arr[k-1],arr[k]); return m; }
 /* ── 이동 경로 이상치 완화 ───────────────────────────────────────────────
    위치가 튀었을 때 이미 DB(family_location_history)에 저장된 점까지 경로선에
-   쓰이면 선이 엉뚱한 곳으로 튄다. 정확도가 나쁜 점(50m 초과), 일괄 저장(burst)된
-   뒤섞인 점, 비현실적으로 빠르게 움직인 점, 단발성 스파이크 점, 짧은 시간에
-   다녀온 왕복(삼각형) 튐을 걸러 낸다. */
+   쓰이면 선이 엉뚱한 곳으로 튄다. 정확도가 나쁜 점(50m 초과 — 단, v81 부터는
+   '실제 이동 중' 구간에 한해 105m 까지 살린다), 일괄 저장(burst)된 뒤섞인 점,
+   비현실적으로 빠르게 움직인 점, 단발성 스파이크 점, 짧은 시간에 다녀온
+   왕복(삼각형) 튐을 걸러 낸다. */
 const TRAIL_MAX_ACCURACY=50;    // 경로로 인정하는 최대 정확도(m)
+const TRAIL_SOFT_ACCURACY=105;  // v81: 이동 중 구간에서만 되살리는 완화 정확도 상한(m)
+const TRAIL_MOVE_STEP=200;      // v81: 유지점 사이가 이만큼 벌어지면 '이동 중'(m)
+const TRAIL_MOVE_WINDOW_MS=300000; // v81: 이동 중 판정을 유지하는 시간(ms) = 5분
+const TRAIL_SOFT_MIN_STEP=40;   // v81: 이보다 가까우면 같은 자리 반복으로 본다(m)
+const TRAIL_SOFT_MIN_PROGRESS=100; // v81: 다음 확정점 쪽으로 최소 이만큼 나아가야 한다(m)
+const TRAIL_SOFT_LOOKAHEAD_MS=900000; // v81: 뒤따르는 점을 확인하는 최대 시간(ms) = 15분
+const TRAIL_SOFT_RETURN_MS=120000; // v81: 튐 여부를 다시 확인하는 시간(ms) = 2분
+const TRAIL_SOFT_BACK_TOL=180;  // v81: 뒤따르는 점이 이만큼 뒤로 가면 단발성 튐으로 본다(m)
 const TRAIL_ACCURACY_FALLBACK=[100,Infinity]; // 남는 점이 2개 미만이면 이 순서로 완화(마지막은 제한 없음)
 const TRAIL_SPIKE_MIN_DIST=500; // 스파이크 판단 최소 거리(m)
 const TRAIL_SPIKE_MAX_SPEED=55; // m/s (=시속 198km)
@@ -7791,21 +7800,85 @@ function trailSegDist(p,a,c){
   return Math.hypot(px-(ax+t*dx),py-(ay+t*dy));
 }
 
+/* v81: 50~105m 점은 '실제 이동 중' 구간에서만 되살린다.
+   - 같은 좌표가 여러 번 기록된 점은 캐시된 fix 를 다시 올린 것이라 버린다(정지 상태
+     에서도, 이동 중에도 경로를 톱니처럼 흔드는 주범).
+   - 직전 유지점에서 40m 이상 떨어지고 속도가 55m/s 이하일 때만 후보로 본다.
+   - 뒤따르는 2분 기록이 이 후보보다 뒤로 돌아가는 쪽이 더 많으면(앞으로 갔다가 곧바로
+     되돌아오는 단발성 튐) 버린다. 집에서 새벽에 250m 튀었다가 돌아오는 점도 이 검사로
+     걸러진다.
+   - 다음 확정점(50m 이하)이 200m 넘게 떨어져 있으면, 그 확정점 쪽으로 100m 이상
+     나아간 점만 남긴다. 200m 안쪽이면(=한 곳에 머무는 중) 200m 이상 움직인 점만 남기고,
+     최근 5분 안에 200m 이상 이동한 뒤 이어지는 점만 예외로 둔다. */
+function mergeMovingTrailPoints(all,hard){
+  const soft=all.filter(p=>Number.isFinite(p.acc)&&p.acc>TRAIL_MAX_ACCURACY&&p.acc<=TRAIL_SOFT_ACCURACY);
+  if(!soft.length) return hard;
+  const key=p=>p.lat.toFixed(5)+','+p.lng.toFixed(5);
+  const rep=new Map();                     // 좌표별 기록 횟수(2 이상이면 캐시 재전송)
+  for(const p of all) rep.set(key(p),(rep.get(key(p))||0)+1);
+  const hardIdx=new Map();
+  hard.forEach((p,i)=>hardIdx.set(p,i));
+  const out=[];
+  let lastMoveMs=-Infinity;
+  let hi=0;
+  for(let ai=0;ai<all.length;ai++){
+    const p=all[ai];
+    if(hardIdx.has(p)){
+      out.push(p); hi=hardIdx.get(p)+1;
+      if(out.length>=2&&trailMeters(out[out.length-2],p)>=TRAIL_MOVE_STEP) lastMoveMs=p.ms;
+      continue;
+    }
+    if(!Number.isFinite(p.acc)||p.acc<=TRAIL_MAX_ACCURACY||p.acc>TRAIL_SOFT_ACCURACY) continue;
+    if(rep.get(key(p))>1) continue;        // 캐시된 같은 좌표
+    if(!out.length) continue;
+    const a=out[out.length-1];
+    const dt=Math.max(1,(p.ms-a.ms)/1000);
+    const d=trailMeters(a,p);
+    if(d<TRAIL_SOFT_MIN_STEP) continue;    // 같은 자리
+    if(d/dt>TRAIL_SPIKE_MAX_SPEED) continue;
+    /* 뒤따르는 2분 기록을 보고, 이 후보보다 뒤로 돌아가는 점이 더 많으면
+       (앞으로 갔다가 곧바로 되돌아오는 단발성 튐) 버린다. 집에서 새벽에 250m 튀었다가
+       돌아오는 점도 이 검사로 걸러지고, 도로를 따라 이어지는 점은 남는다. */
+    const mx=111320*Math.cos(a.lat*Math.PI/180), my=110574;
+    const ux=(p.lng-a.lng)*mx, uy=(p.lat-a.lat)*my, ul=Math.hypot(ux,uy)||1;
+    let backN=0, aheadN=0;
+    for(let k=ai+1;k<all.length;k++){
+      const n=all[k];
+      if(n.ms-p.ms>TRAIL_SOFT_RETURN_MS) break;
+      const proj=(((n.lng-a.lng)*mx)*ux+((n.lat-a.lat)*my)*uy)/ul;
+      if(proj<ul-TRAIL_SOFT_BACK_TOL) backN++; else aheadN++;
+    }
+    if(backN>aheadN) continue;
+    let next=null;
+    for(let k=hi;k<hard.length;k++){ if(hard[k].ms>p.ms){ next=hard[k]; break; } }
+    const nextGap=next?trailMeters(a,next):0;
+    if(next&&nextGap>=TRAIL_MOVE_STEP){
+      if(nextGap-trailMeters(p,next)<TRAIL_SOFT_MIN_PROGRESS) continue;   // 다음 확정점 쪽으로 나아가지 않음
+    }else if(!(d>=TRAIL_MOVE_STEP||(p.ms-lastMoveMs<=TRAIL_MOVE_WINDOW_MS))) continue;
+    out.push(p);
+    if(d>=TRAIL_MOVE_STEP) lastMoveMs=p.ms;
+  }
+  return out.length>=2?out:hard;
+}
+
 function filterTrailPoints(raw){
-  /* 0-0) 정확도 필터: 50m 를 넘는 점은 경로에서 뺀다. 그래도 남는 점이 2개
-     미만이면 100m, 그다음 제한 없음 순으로 완화해 경로가 통째로 사라지지 않게 한다. */
+  /* 0-0) 정확도 필터: 50m 까지는 그대로 쓰고, 50m 를 넘는 점(최대 105m)은
+     '실제 이동 중' 구간에서만 되살린다(v81). 정지 상태에서 50~105m 로 흔들린 점은
+     계속 버린다. 그래도 남는 점이 2개 미만이면 100m, 그다음 제한 없음 순으로
+     완화해 경로가 통째로 사라지지 않게 한다. */
   const all=(raw||[])
     .filter(p=>p&&Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&Number.isFinite(p.ms))
     .slice()
     .sort((a,b)=>a.ms-b.ms);   // recorded_at 오름차순 보장
   const byAcc=(cap)=>all.filter(p=>!Number.isFinite(p.acc)||p.acc<=cap);
-  let pts=byAcc(TRAIL_MAX_ACCURACY);
-  if(pts.length<2){
+  let hard=byAcc(TRAIL_MAX_ACCURACY);
+  if(hard.length<2){
     for(const cap of TRAIL_ACCURACY_FALLBACK){
-      pts=byAcc(cap);
-      if(pts.length>=2) break;
+      hard=byAcc(cap);
+      if(hard.length>=2) break;
     }
   }
+  let pts=mergeMovingTrailPoints(all,hard);
   if(pts.length<3) return pts;
   /* 0) 맨 앞·맨 뒤에 붙은 단발성 스파이크 먼저 정리 ─────────────────
      맨 앞 점이 스파이크면 그 점이 기준점(anchor)이 되어 뒤따르는 정상 점까지
