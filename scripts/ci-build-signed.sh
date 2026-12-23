@@ -2123,7 +2123,7 @@ mkdir -p android/app
 echo 'eyJwcm9qZWN0X2luZm8iOnsicHJvamVjdF9udW1iZXIiOiIzOTM4Nzc4NTcyMzgiLCJwcm9qZWN0X2lkIjoid29vcmlqaXBmYW1pbHkiLCJzdG9yYWdlX2J1Y2tldCI6Indvb3JpamlwZmFtaWx5LmZpcmViYXNlc3RvcmFnZS5hcHAifSwiY2xpZW50IjpbeyJjbGllbnRfaW5mbyI6eyJtb2JpbGVzZGtfYXBwX2lkIjoiMTozOTM4Nzc4NTcyMzg6YW5kcm9pZDozYWFlZDliN2RlNTIyNDk0MTBiYTc3IiwiYW5kcm9pZF9jbGllbnRfaW5mbyI6eyJwYWNrYWdlX25hbWUiOiJjb20ud29vcmlqaXAuZmFtaWx5In19LCJvYXV0aF9jbGllbnQiOltdLCJhcGlfa2V5IjpbeyJjdXJyZW50X2tleSI6IkFJemFTeUJVYmlVUFk1elBteWpJOFdFalRDZmJpeTBIOWd5T0YxcyJ9XSwic2VydmljZXMiOnsiYXBwaW52aXRlX3NlcnZpY2UiOnsib3RoZXJfcGxhdGZvcm1fb2F1dGhfY2xpZW50IjpbXX19fV0sImNvbmZpZ3VyYXRpb25fdmVyc2lvbiI6IjEifQ=='|base64 --decode > android/app/google-services.json
 cat > android/app/src/main/java/com/woorijip/family/MainActivity.java <<'EOF2'
 package com.woorijip.family;
-import android.Manifest;import android.app.NotificationManager;import android.content.*;import android.content.pm.PackageManager;import android.media.*;import android.net.Uri;import android.os.*;import android.view.View;import android.webkit.*;import androidx.annotation.NonNull;import androidx.core.app.ActivityCompat;import androidx.core.content.ContextCompat;import com.getcapacitor.BridgeActivity;import com.google.firebase.messaging.FirebaseMessaging;
+import android.Manifest;import android.app.NotificationManager;import android.content.*;import android.content.pm.PackageManager;import android.media.*;import android.net.Uri;import android.os.*;import android.view.View;import android.webkit.*;import androidx.annotation.NonNull;import androidx.core.app.ActivityCompat;import androidx.core.content.ContextCompat;import com.getcapacitor.BridgeActivity;import com.google.firebase.messaging.FirebaseMessaging;import java.util.List;
 public class MainActivity extends BridgeActivity{
   static final int PERM=9001;static final String PREF="woorijip_native";private BroadcastReceiver locationReceiver;private PermissionRequest pendingWebPermission;private GeolocationPermissions.Callback pendingGeoCallback;private String pendingGeoOrigin;private static final int FILE_PICKER=9101;private ValueCallback<Uri[]> pendingFileCallback;
   static Ringtone woorijipRingtone;static Vibrator woorijipVibrator;static Handler woorijipRingHandler;static Runnable woorijipRingRunnable;
@@ -2176,8 +2176,50 @@ public class MainActivity extends BridgeActivity{
     if(woorijipRingHandler!=null)woorijipRingHandler.removeCallbacksAndMessages(null);
     woorijipRingHandler=null;woorijipRingRunnable=null;
   }
+  // v82: 블루투스/유선 이어폰이 연결돼 있으면 스피커폰으로 강제 전환하지 않고 외부 기기로 라우팅한다.
+  static boolean hasExternalAudioDevice(AudioManager am){
+    if(am==null)return false;
+    try{
+      if(Build.VERSION.SDK_INT<23)return false;
+      AudioDeviceInfo[] devs=am.getDevices(AudioManager.GET_DEVICES_OUTPUTS);
+      if(devs==null)return false;
+      for(AudioDeviceInfo d:devs){
+        if(d==null)continue;
+        int t=d.getType();
+        if(t==AudioDeviceInfo.TYPE_BLUETOOTH_SCO||t==AudioDeviceInfo.TYPE_BLUETOOTH_A2DP||t==AudioDeviceInfo.TYPE_BLE_HEADSET||t==AudioDeviceInfo.TYPE_BLE_SPEAKER||t==AudioDeviceInfo.TYPE_WIRED_HEADSET||t==AudioDeviceInfo.TYPE_WIRED_HEADPHONES||t==AudioDeviceInfo.TYPE_USB_HEADSET)return true;
+      }
+    }catch(Throwable ignored){}
+    return false;
+  }
+  static void routeToExternalAudio(AudioManager am){
+    if(am==null)return;
+    try{am.setSpeakerphoneOn(false);}catch(Throwable ignored){}
+    if(Build.VERSION.SDK_INT>=31){
+      try{
+        List<AudioDeviceInfo> comms=am.getAvailableCommunicationDevices();
+        if(comms!=null){
+          AudioDeviceInfo pick=null;
+          for(AudioDeviceInfo d:comms){
+            if(d==null)continue;
+            int t=d.getType();
+            if(t==AudioDeviceInfo.TYPE_BLUETOOTH_SCO||t==AudioDeviceInfo.TYPE_WIRED_HEADSET||t==AudioDeviceInfo.TYPE_USB_HEADSET||t==AudioDeviceInfo.TYPE_BLE_HEADSET||t==AudioDeviceInfo.TYPE_BLE_SPEAKER){pick=d;break;}
+          }
+          if(pick!=null)am.setCommunicationDevice(pick);
+        }
+      }catch(Throwable ignored){}
+    }else{
+      try{
+        if(Build.VERSION.SDK_INT>=23){
+          boolean sco=false;
+          AudioDeviceInfo[] devs=am.getDevices(AudioManager.GET_DEVICES_OUTPUTS);
+          if(devs!=null)for(AudioDeviceInfo d:devs){if(d!=null&&d.getType()==AudioDeviceInfo.TYPE_BLUETOOTH_SCO){sco=true;break;}}
+          if(sco){am.startBluetoothSco();am.setBluetoothScoOn(true);}
+        }
+      }catch(Throwable ignored){}
+    }
+  }
   public class NativeBridge{
-    @JavascriptInterface public String getFcmToken(){return getSharedPreferences(PREF,0).getString("fcm_token","");}
+    @JavascriptInterface public String getFcmToken(){ return getSharedPreferences(PREF,0).getString("fcm_token","");}
     @JavascriptInterface public String getInsets(){
       final String[] out={""};final java.util.concurrent.CountDownLatch latch=new java.util.concurrent.CountDownLatch(1);
       runOnUiThread(()->{
@@ -2209,12 +2251,51 @@ public class MainActivity extends BridgeActivity{
     @JavascriptInterface public void stopNativeLocation(){getSharedPreferences(PREF,0).edit().putBoolean("location_enabled",false).apply();try{stopService(new Intent(MainActivity.this,NativeLocationService.class));}catch(Exception ignored){}}
     @JavascriptInterface public void startRinging(){ startRingingWith(MainActivity.this); }
     @JavascriptInterface public void stopRinging(){ runOnUiThread(()->{stopRingingStatic();CallOverlay.hide();}); }
+    @JavascriptInterface public boolean isExternalAudioConnected(){
+      try{
+        AudioManager am=(AudioManager)getSystemService(AUDIO_SERVICE);
+        return hasExternalAudioDevice(am);
+      }catch(Throwable e){return false;}
+    }
+    @JavascriptInterface public void initCallAudio(){
+      runOnUiThread(()->{
+        try{
+          AudioManager am=(AudioManager)getSystemService(AUDIO_SERVICE);
+          if(am==null)return;
+          am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+          if(hasExternalAudioDevice(am)) routeToExternalAudio(am);
+          else am.setSpeakerphoneOn(true);
+        }catch(Exception e){android.util.Log.w("WoorijipCall","initCallAudio",e);}
+      });
+    }
     @JavascriptInterface public void setSpeakerOn(boolean on){
       runOnUiThread(()->{
         try{
           AudioManager am=(AudioManager)getSystemService(AUDIO_SERVICE);
-          if(am!=null){am.setMode(AudioManager.MODE_IN_COMMUNICATION);am.setSpeakerphoneOn(on);}
+          if(am==null)return;
+          am.setMode(AudioManager.MODE_IN_COMMUNICATION);
+          if(on){
+            if(Build.VERSION.SDK_INT>=31){ try{am.clearCommunicationDevice();}catch(Throwable ignored){} }
+            else { try{am.setBluetoothScoOn(false);am.stopBluetoothSco();}catch(Throwable ignored){} }
+            am.setSpeakerphoneOn(true);
+          }else{
+            am.setSpeakerphoneOn(false);
+            if(hasExternalAudioDevice(am)) routeToExternalAudio(am);
+          }
         }catch(Exception e){android.util.Log.w("WoorijipCall","setSpeakerOn",e);}
+      });
+    }
+    @JavascriptInterface public void resetCallAudio(){
+      runOnUiThread(()->{
+        try{
+          AudioManager am=(AudioManager)getSystemService(AUDIO_SERVICE);
+          if(am==null)return;
+          try{am.setSpeakerphoneOn(false);}catch(Throwable ignored){}
+          try{am.setBluetoothScoOn(false);}catch(Throwable ignored){}
+          try{am.stopBluetoothSco();}catch(Throwable ignored){}
+          if(Build.VERSION.SDK_INT>=31){ try{am.clearCommunicationDevice();}catch(Throwable ignored){} }
+          try{am.setMode(AudioManager.MODE_NORMAL);}catch(Throwable ignored){}
+        }catch(Exception e){android.util.Log.w("WoorijipCall","resetCallAudio",e);}
       });
     }
     @JavascriptInterface public void cancelVideoCallNotification(){
@@ -2921,10 +3002,10 @@ import re
 from pathlib import Path
 p = Path('android/app/build.gradle')
 s = p.read_text()
-s = re.sub(r'versionCode\s+\d+', 'versionCode 81', s, count=1)
-s = re.sub(r'versionName\s+"[^"]*"', 'versionName "8.1"', s, count=1)
+s = re.sub(r'versionCode\s+\d+', 'versionCode 82', s, count=1)
+s = re.sub(r'versionName\s+"[^"]*"', 'versionName "8.2"', s, count=1)
 p.write_text(s)
-print('[v81] version bumped:', [l.strip() for l in s.splitlines() if 'versionCode' in l or 'versionName' in l][:2])
+print('[v82] version bumped:', [l.strip() for l in s.splitlines() if 'versionCode' in l or 'versionName' in l][:2])
 PY
 KS=android/app/wanhuyul-release.keystore
 : > "$KS"

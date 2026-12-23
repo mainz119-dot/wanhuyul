@@ -4354,11 +4354,14 @@ function stopIncomingRinging(){
   try{ navigator.vibrate?.(0); }catch(e){}
 }
 
-function applyVideoSpeaker(on){
+function syncVideoSpeakerUi(on){
   videoSpeakerOn=on;
-  if(window.WoorijipNative?.setSpeakerOn){ try{ window.WoorijipNative.setSpeakerOn(on); }catch(e){} }
   const btn=document.getElementById('videoSpeakerBtn');
   if(btn){ btn.textContent=on?'🔊':'🔇'; btn.classList.toggle('active',!on); btn.title=on?'스피커 끄기':'스피커 켜기'; }
+}
+function applyVideoSpeaker(on){
+  syncVideoSpeakerUi(on);
+  if(window.WoorijipNative?.setSpeakerOn){ try{ window.WoorijipNative.setSpeakerOn(on); }catch(e){} }
 }
 
 function toggleVideoSpeaker(){ applyVideoSpeaker(!videoSpeakerOn); }
@@ -4609,7 +4612,19 @@ function createVideoPeer(){
   };
   videoPeer.onconnectionstatechange=()=>{
     const st=videoPeer?.connectionState;
-    if(st==='connected'){ setVideoStatus('연결되었습니다.'); applyVideoSpeaker(true); if(!videoRemoteVideoTrack) updateRemoteVideoState(); }
+    if(st==='connected'){
+      setVideoStatus('연결되었습니다.');
+      // v82: 블루투스/유선 이어폰이 연결돼 있으면 스피커폰으로 강제 전환하지 않는다.
+      try{
+        const N=window.WoorijipNative;
+        let ext=false;
+        if(N?.isExternalAudioConnected){ try{ ext=!!N.isExternalAudioConnected(); }catch(e){ ext=false; } }
+        if(N?.initCallAudio){ try{ N.initCallAudio(); }catch(e){} }
+        if(ext) syncVideoSpeakerUi(false);
+        else applyVideoSpeaker(true);
+      }catch(e){ applyVideoSpeaker(true); }
+      if(!videoRemoteVideoTrack) updateRemoteVideoState();
+    }
     else if(st==='disconnected' || st==='failed') cleanupVideoCall('연결이 끊어졌습니다.');
   };
   videoLocalStream?.getTracks().forEach(track=>videoPeer.addTrack(track,videoLocalStream));
@@ -4846,6 +4861,7 @@ function clearMissedVideoCalls(){ localStorage.removeItem(VIDEO_MISSED_KEY); }
 function cleanupVideoCall(message){
   hideIncomingVideoCall();
   document.getElementById('videoCallOverlay')?.classList.remove('show');
+  if(window.WoorijipNative?.resetCallAudio){ try{ window.WoorijipNative.resetCallAudio(); }catch(e){} }
   clearInterval(videoTimerHandle); videoTimerHandle=null; videoCallStartedAt=null;
   if(videoPeer){ try{videoPeer.close();}catch(e){} }
   videoPeer=null;
@@ -4862,8 +4878,7 @@ function cleanupVideoCall(message){
   const lv=document.getElementById('videoLocal'); if(lv) lv.style.display='';
   document.getElementById('videoLocalAudio')?.classList.remove('show');
   const llb=document.getElementById('videoLocalLabel'); if(llb) llb.textContent='내 화면';
-  videoSpeakerOn=true;
-  const spb=document.getElementById('videoSpeakerBtn'); if(spb){spb.textContent='🔊';spb.classList.remove('active');spb.title='스피커 끄기';}
+  syncVideoSpeakerUi(true);
   if(message && message!=='통화가 종료되었습니다.' && message!=='통화를 종료했습니다.') showToast(message);
 }
 
