@@ -1124,9 +1124,16 @@ if(!s.includes('LauncherMorning')){
   ).join('');
   s=s.replace('</application>',aliases+'  </application>');
 }
+/* v83: 키보드가 올라오면 WebView가 키보드 위까지 리사이즈되도록 명시한다.
+   (setOnApplyWindowInsetsListener는 systemBars()만 패딩하고 ime() 인셋은 건드리지 않으므로
+   adjustResize와 충돌해 빈 여백이 생기지 않는다.) */
+if(!/android:windowSoftInputMode/.test(s)){
+  s=s.replace(/(<activity\b[^>]*android:name="(?:\.|com\.woorijip\.family\.)MainActivity")/, '$1 android:windowSoftInputMode="adjustResize"');
+}
 fs.writeFileSync(m,s);
 const aliasCount=(s.match(/<activity-alias\b/g)||[]).length;
 console.log('[v80] manifest patched: aliases='+aliasCount);
+console.log('[v83] windowSoftInputMode adjustResize:', /android:windowSoftInputMode="adjustResize"/.test(s));
 if(aliasCount!==3)process.exit(1);
 EOF2
 test -f scripts/patch-android.mjs
@@ -2336,7 +2343,7 @@ public class MainActivity extends BridgeActivity{
     }
   });w.addJavascriptInterface(new NativeBridge(),"WoorijipNative");
   }
-    try{androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(getBridge().getWebView(),(v,insets)->{androidx.core.graphics.Insets sys=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars());v.setPadding(v.getPaddingLeft(),sys.top,v.getPaddingRight(),sys.bottom);return insets;});}catch(Exception ignored){}
+    try{androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(getBridge().getWebView(),(v,insets)->{/* v83: systemBars()만 패딩(ime()는 adjustResize가 처리) */androidx.core.graphics.Insets sys=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars());v.setPadding(v.getPaddingLeft(),sys.top,v.getPaddingRight(),sys.bottom);return insets;});}catch(Exception ignored){}
     locationReceiver=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){if(!"com.woorijip.family.LOCATION_UPDATE".equals(i.getAction()))return;double lat=i.getDoubleExtra("latitude",0),lng=i.getDoubleExtra("longitude",0);float acc=i.getFloatExtra("accuracy",0);try{WebView v=getBridge().getWebView();if(v!=null){String js=String.format(java.util.Locale.US,"try{if(window.handleNativeLocation)window.handleNativeLocation(%f,%f,%f);window.dispatchEvent(new CustomEvent('native-location-update',{detail:{latitude:%f,longitude:%f,accuracy:%f}}));}catch(e){}",lat,lng,acc,lat,lng,acc);v.post(()->v.evaluateJavascript(js,null));}}catch(Exception e){}}};
     try{if(Build.VERSION.SDK_INT>=33)registerReceiver(locationReceiver,new IntentFilter("com.woorijip.family.LOCATION_UPDATE"),Context.RECEIVER_NOT_EXPORTED);else registerReceiver(locationReceiver,new IntentFilter("com.woorijip.family.LOCATION_UPDATE"));}catch(Exception e){}
     try{FirebaseMessaging.getInstance().getToken().addOnSuccessListener(t->getSharedPreferences(PREF,0).edit().putString("fcm_token",t).apply());}catch(Exception e){}handlePushIntent(getIntent());applyCallScreenFlags(getIntent());installBackHandler();applySystemBarIcons(true);scheduleImmediatePushDelivery();}
@@ -3002,10 +3009,10 @@ import re
 from pathlib import Path
 p = Path('android/app/build.gradle')
 s = p.read_text()
-s = re.sub(r'versionCode\s+\d+', 'versionCode 82', s, count=1)
-s = re.sub(r'versionName\s+"[^"]*"', 'versionName "8.2"', s, count=1)
+s = re.sub(r'versionCode\s+\d+', 'versionCode 83', s, count=1)
+s = re.sub(r'versionName\s+"[^"]*"', 'versionName "8.3"', s, count=1)
 p.write_text(s)
-print('[v82] version bumped:', [l.strip() for l in s.splitlines() if 'versionCode' in l or 'versionName' in l][:2])
+print('[v83] version bumped:', [l.strip() for l in s.splitlines() if 'versionCode' in l or 'versionName' in l][:2])
 PY
 KS=android/app/wanhuyul-release.keystore
 : > "$KS"

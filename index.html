@@ -11063,12 +11063,23 @@ html body.chat-fit #chat.page.active .dmbar,
 html body.chat-fit #dm.page.active .dmbar{position:static!important;left:auto!important;right:auto!important;bottom:auto!important;transform:none!important;width:100%!important;max-width:none!important;margin:6px 0 8px!important;box-shadow:0 2px 10px rgba(43,78,111,.10)!important;border:1px solid var(--line)!important;border-radius:16px!important;z-index:auto!important}
 html body.chat-fit #chat.page.active .chat-reply-bar,
 html body.chat-fit #dm.page.active .chat-reply-bar{position:static!important;left:auto!important;bottom:auto!important;transform:none!important;width:100%!important;margin:6px 0 0!important;z-index:auto!important;box-shadow:none!important}
+/* v83: 키보드가 올라오면 하단 메뉴 바는 숨기고 입력창이 키보드 바로 위에 오게 한다 */
+html body.chat-fit.chat-kbd-open .nav{display:none!important}
+/* v83: 키보드로 공간이 아주 좁을 때만 상단 제목/미리보기를 접어 메시지 영역을 확보 */
+html.chat-fit.chat-kbd-tight #chat.page.active>.sectiontitle,
+html.chat-fit.chat-kbd-tight #chat.page.active>.listitem{display:none!important}
+html.chat-fit.chat-kbd-tight #dm.page.active>.dmheader{min-height:0!important;margin-bottom:4px!important;padding:0!important}
 </style>
 <script id="chat-fit-v60-js">
 (function(){
   /* 입력창(.dmbar)을 채팅 메시지 영역 바로 밑에 두고, 메시지 영역 높이를
-     "하단 메뉴바 윗선 - 입력창" 까지로 실제 측정해서 맞춘다. (기기/폰트/안전영역과 무관) */
-  var BELOW_GAP=8; // 입력창과 하단 메뉴바 사이 여백
+     "하단 경계 - 입력창" 까지로 실제 측정해서 맞춘다. (기기/폰트/안전영역과 무관)
+     v83: 키보드가 올라오면(입력창 포커스 또는 뷰포트 높이 급감) 하단 메뉴 바(.nav)를
+     숨기고, 키보드 위로 보이는 높이(visualViewport)를 기준으로 레이아웃한다. */
+  var BELOW_GAP=8;   // 입력창과 하단 경계 사이 여백
+  var MIN_MSG_H=48;  // 메시지 영역 최소 높이 (입력창이 화면 밖/메뉴 뒤로 밀리지 않게 낮춤)
+  var KBD_DROP=120;  // 뷰포트가 이만큼(px) 줄면 키보드가 올라온 것으로 본다
+  var baseVH=0,lastW=0,kbdOpen=false,tight=false,stickUntil=0;
   function activePage(){
     var dm=document.getElementById('dm'),ch=document.getElementById('chat');
     if(dm&&dm.classList.contains('active'))return dm;
@@ -11081,39 +11092,95 @@ html body.chat-fit #dm.page.active .chat-reply-bar{position:static!important;lef
     var bar=dm&&dm.querySelector('.dmbar');
     if(dm&&rb&&bar&&rb.parentElement!==dm)dm.insertBefore(rb,bar);
   }
+  function vvHeight(){
+    try{return window.visualViewport?window.visualViewport.height:window.innerHeight;}catch(e){return window.innerHeight;}
+  }
+  function vvBottom(){
+    try{return window.visualViewport?(window.visualViewport.offsetTop+window.visualViewport.height):window.innerHeight;}catch(e){return window.innerHeight;}
+  }
+  function isBarInput(el,page){
+    if(!el||!page)return false;
+    var tag=(el.tagName||'').toUpperCase();
+    if(tag!=='INPUT'&&tag!=='TEXTAREA')return false;
+    var bar=page.querySelector('.dmbar');
+    return !!(bar&&bar.contains(el));
+  }
+  function setClass(name,on){
+    document.documentElement.classList.toggle(name,!!on);
+    document.body.classList.toggle(name,!!on);
+  }
+  function syncKbd(page){
+    var h=vvHeight(),w=window.innerWidth;
+    var focused=isBarInput(document.activeElement,page);
+    if(lastW!==w){lastW=w;if(!focused)baseVH=h;}
+    if(!baseVH||h>baseVH)baseVH=h;
+    var dropped=(baseVH-h)>=KBD_DROP;
+    return focused||dropped;
+  }
   function layout(){
     try{
       ensureDmReplyBar();
       var page=activePage();
-      document.documentElement.classList.toggle('chat-fit',!!page);
-      document.body.classList.toggle('chat-fit',!!page);
-      if(!page)return;
+      var fit=!!page;
+      document.documentElement.classList.toggle('chat-fit',fit);
+      document.body.classList.toggle('chat-fit',fit);
+      if(!fit){
+        if(kbdOpen){kbdOpen=false;setClass('chat-kbd-open',false);}
+        if(tight){tight=false;setClass('chat-kbd-tight',false);}
+        return;
+      }
+      var open=syncKbd(page);
+      if(open!==kbdOpen){kbdOpen=open;setClass('chat-kbd-open',kbdOpen);}
+      if(!kbdOpen&&tight){tight=false;setClass('chat-kbd-tight',false);}
       var msgs=page.querySelector('.chat-scrollable'),bar=page.querySelector('.dmbar'),nav=document.querySelector('.nav');
-      if(!msgs||!bar||!nav)return;
+      if(!msgs||!bar)return;
       if(window.scrollY)window.scrollTo(0,0);
       var reply=page.querySelector('.chat-reply-bar.show');
       var replyH=reply?reply.offsetHeight+6:0;
-      var navTop=nav.getBoundingClientRect().top;
+      var bottomBound=kbdOpen?vvBottom():(nav?nav.getBoundingClientRect().top:vvBottom());
       var msgTop=msgs.getBoundingClientRect().top;
-      var h=Math.floor(navTop-msgTop-replyH-bar.offsetHeight-6-BELOW_GAP-8);
-      h=Math.max(120,h);
+      var calc=function(top){return bottomBound-top-replyH-bar.offsetHeight-6-BELOW_GAP-8;};
+      var raw=calc(msgTop);
+      var needTight=kbdOpen&&(tight||raw<MIN_MSG_H);
+      if(needTight!==tight){tight=needTight;setClass('chat-kbd-tight',tight);msgTop=msgs.getBoundingClientRect().top;raw=calc(msgTop);}
+      var h=Math.max(MIN_MSG_H,Math.floor(raw));
       var cur=parseFloat(msgs.style.height)||0;
-      if(Math.abs(cur-h)<2)return;
       var atBottom=msgs.scrollHeight-msgs.scrollTop-msgs.clientHeight<40;
-      msgs.style.setProperty('height',h+'px','important');
-      msgs.style.setProperty('padding-bottom','12px','important');
-      if(atBottom)msgs.scrollTop=msgs.scrollHeight;
+      if(Math.abs(cur-h)>=2){
+        msgs.style.setProperty('height',h+'px','important');
+        msgs.style.setProperty('padding-bottom','12px','important');
+      }
+      if(atBottom||Date.now()<stickUntil)msgs.scrollTop=msgs.scrollHeight;
+      /* 최소 높이로도 입력창 바닥이 하단 경계를 넘으면 그만큼 더 줄여 화면 안에 들게 한다 */
+      try{
+        var over=Math.ceil(bar.getBoundingClientRect().bottom-bottomBound);
+        if(over>0&&h>24){
+          var nh=Math.max(24,h-over);
+          msgs.style.setProperty('height',nh+'px','important');
+          if(atBottom||Date.now()<stickUntil)msgs.scrollTop=msgs.scrollHeight;
+        }
+      }catch(e){}
     }catch(e){console.warn('[v60] chat layout',e)}
   }
   var raf=0;
   function schedule(){cancelAnimationFrame(raf);raf=requestAnimationFrame(layout);}
+  function scheduleBurst(){[50,200,400].forEach(function(ms){setTimeout(schedule,ms);});}
   window.addEventListener('resize',schedule);
-  window.addEventListener('orientationchange',function(){setTimeout(schedule,200)});
-  if(window.visualViewport){visualViewport.addEventListener('resize',schedule);}
+  window.addEventListener('orientationchange',function(){setTimeout(schedule,200);setTimeout(schedule,500);});
+  if(window.visualViewport){window.visualViewport.addEventListener('resize',schedule);window.visualViewport.addEventListener('scroll',schedule);}
   document.addEventListener('DOMContentLoaded',schedule);
   window.addEventListener('load',schedule);
-  document.addEventListener('focusin',function(){setTimeout(schedule,300)});
-  document.addEventListener('focusout',function(){setTimeout(schedule,300)});
+  document.addEventListener('focusin',function(e){
+    if(isBarInput(e.target,activePage())){
+      stickUntil=Date.now()+900; /* 키보드가 올라오는 동안에도 메시지 목록을 맨 아래로 */
+      layout();
+      scheduleBurst();
+    }else{setTimeout(schedule,200);}
+  });
+  document.addEventListener('focusout',function(e){
+    if(isBarInput(e.target,activePage())){setTimeout(schedule,300);setTimeout(schedule,500);}
+    else setTimeout(schedule,200);
+  });
   function observe(){
     var mo=new MutationObserver(schedule);
     ['chat','dm','groupReplyBar','dmReplyBar'].forEach(function(id){
