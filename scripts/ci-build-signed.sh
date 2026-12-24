@@ -846,7 +846,7 @@ const v70SchedulePatch=`
       else r.disabled=false;
     }
     const note=document.getElementById('schedPeriodNote');
-    if(note)note.textContent=isPeriod?'📅 '+a.value+' ~ '+b.value+' 기간 동안 매일 일정으로 등록됩니다.':'하루 일정으로 등록됩니다. 여러 날이면 종료일을 바꿔주세요.';
+    if(note)note.textContent=isPeriod?a.value+' ~ '+b.value+' 기간 동안 매일 일정으로 등록됩니다.':'하루 일정으로 등록됩니다. 여러 날이면 종료일을 바꿔주세요.';
   }
   function v70InjectPeriodFields(){
     const form=document.getElementById('schedForm');
@@ -855,7 +855,7 @@ const v70SchedulePatch=`
     if(!time)return;
     const wrap=document.createElement('div');
     wrap.className='schedule-period-row';
-    wrap.innerHTML='<div><label class="schedule-period-label">📅 시작일</label><input id="schedStartDate" class="field" type="date"></div><div><label class="schedule-period-label">📅 종료일</label><input id="schedEndDate" class="field" type="date"></div>';
+    wrap.innerHTML='<div><label class="schedule-period-label">시작일</label><input id="schedStartDate" class="field" type="date"></div><div><label class="schedule-period-label">종료일</label><input id="schedEndDate" class="field" type="date"></div>';
     time.parentNode.insertBefore(wrap,time);
     const note=document.createElement('div');note.id='schedPeriodNote';note.className='schedule-period-note';wrap.parentNode.insertBefore(note,time);
     const today=(typeof selectedDate!=='undefined'&&selectedDate)||v72Today();
@@ -921,7 +921,7 @@ const v70SchedulePatch=`
       if(typeof initSchedule==='function')await initSchedule();
       if(typeof renderCalendar==='function')try{renderCalendar()}catch(e){}
       if(typeof renderSchedList==='function')try{renderSchedList()}catch(e){}
-      if(typeof showToast==='function')showToast(dates.length>1?'📅 기간 일정이 등록됐어요.':'📅 일정이 등록됐어요.');
+      if(typeof showToast==='function')showToast(dates.length>1?'기간 일정이 등록됐어요.':'일정이 등록됐어요.');
     }catch(e){
       console.error('[v70] schedule save failed',e);
       alert('일정 저장 실패: '+(e?.message||e||'알 수 없는 오류'));
@@ -940,7 +940,7 @@ const v70SchedulePatch=`
   window.addEventListener('load',()=>{setTimeout(install,300);});
 })();
 </script>`;
-html=html.replace(/<input\s+id=[\"']schedTime[\"'][^>]*>/i,(m)=>`<div class=\"schedule-period-row\"><div><label class=\"schedule-period-label\">📅 시작일</label><input id=\"schedStartDate\" class=\"field\" type=\"date\"></div><div><label class=\"schedule-period-label\">📅 종료일</label><input id=\"schedEndDate\" class=\"field\" type=\"date\"></div></div><div id=\"schedPeriodNote\" class=\"schedule-period-note\"></div>`+m);
+html=html.replace(/<input\s+id=[\"']schedTime[\"'][^>]*>/i,(m)=>`<div class=\"schedule-period-row\"><div><label class=\"schedule-period-label\">시작일</label><input id=\"schedStartDate\" class=\"field\" type=\"date\"></div><div><label class=\"schedule-period-label\">종료일</label><input id=\"schedEndDate\" class=\"field\" type=\"date\"></div></div><div id=\"schedPeriodNote\" class=\"schedule-period-note\"></div>`+m);
 html=html.replace(/<\/body>/i,v70SchedulePatch+'\n</body>');
 /* v71: 일정 조회/중복저장 안정화 */
 const v71SchedulePatch=`
@@ -1029,7 +1029,7 @@ const v71SchedulePatch=`
       }
       const form=document.getElementById('schedForm');if(form)form.style.display='none';
       await v71LoadSchedule();
-      if(typeof showToast==='function')showToast(dates.length>1?'📅 기간 일정이 등록됐어요.':'📅 일정이 등록됐어요.');
+      if(typeof showToast==='function')showToast(dates.length>1?'기간 일정이 등록됐어요.':'일정이 등록됐어요.');
     }catch(e){console.error('[v71] schedule save failed',e);alert('일정 저장 실패: '+(e?.message||e||'알 수 없는 오류'));}
     finally{setTimeout(()=>{v71Saving=false},700);}
   }
@@ -3009,10 +3009,10 @@ import re
 from pathlib import Path
 p = Path('android/app/build.gradle')
 s = p.read_text()
-s = re.sub(r'versionCode\s+\d+', 'versionCode 84', s, count=1)
-s = re.sub(r'versionName\s+"[^"]*"', 'versionName "8.4"', s, count=1)
+s = re.sub(r'versionCode\s+\d+', 'versionCode 85', s, count=1)
+s = re.sub(r'versionName\s+"[^"]*"', 'versionName "8.5"', s, count=1)
 p.write_text(s)
-print('[v84] version bumped:', [l.strip() for l in s.splitlines() if 'versionCode' in l or 'versionName' in l][:2])
+print('[v85] version bumped:', [l.strip() for l in s.splitlines() if 'versionCode' in l or 'versionName' in l][:2])
 PY
 KS=android/app/wanhuyul-release.keystore
 : > "$KS"

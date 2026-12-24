@@ -989,21 +989,21 @@ html body .toast{top:calc(var(--sat) + 12px)}
 <div class="app">
 
   <div id="toast" class="toast">
-    💬 <span id="toastMsg">메시지가 도착했습니다.</span>
+    <span id="toastMsg">메시지가 도착했습니다.</span>
   </div>
 
   <section id="home" class="page active">
 
     <div class="home-header">
       <div class="brand-block">
-        <div class="title">완후율 <span class="brand-house">🏠</span></div>
+        <div class="title">완후율</div>
         <div class="sub">우리 가족의 오늘을 한눈에</div>
         <div class="home-date" id="homeDateLabel"></div>
       </div>
       <div class="header-actions">
-        <button class="round-action" onclick="showHomeNotifications()" aria-label="알림">🔔<span id="homeNoticeBadge" class="action-badge"></span></button>
+        <button class="round-action" onclick="showHomeNotifications()" aria-label="알림"><svg class="toss-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8.5a6 6 0 0 0-12 0c0 6-2.2 7.5-2.2 7.5h16.4S18 14.5 18 8.5z"/><path d="M13.7 19.5a2 2 0 0 1-3.4 0"/></svg><span id="homeNoticeBadge" class="action-badge"></span></button>
         <div id="homeWeather" class="home-weather loading" aria-label="오늘의 날씨">
-          <span id="homeWeatherIcon" class="home-weather-icon">🌤️</span>
+          <span id="homeWeatherIcon" class="home-weather-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="9" r="3.2"/><path d="M9 3.2v1.4M3.2 9h1.4M4.9 4.9l1 1M13.1 4.9l-1 1"/><path d="M8.5 19.5h9.2a3.2 3.2 0 0 0 .3-6.4 4.6 4.6 0 0 0-8.9-.9 3.7 3.7 0 0 0-.6 7.3z"/></svg></span>
           <span class="home-weather-info">
             <span id="homeWeatherTemp" class="home-weather-temp">--°</span>
             <span id="homeWeatherDesc" class="home-weather-desc">날씨 불러오는 중</span>
@@ -1013,23 +1013,23 @@ html body .toast{top:calc(var(--sat) + 12px)}
     </div>
 
     <div class="home-mode-switch" role="group" aria-label="홈 화면 모드">
-      <button id="backgroundModeBtn" class="mode-btn" onclick="setHomeMode('background')">🖼️ 배경화면 모드</button>
-      <button id="dashboardModeBtn" class="mode-btn" onclick="setHomeMode('dashboard')">▦ 대시보드 모드</button>
-      <button id="backgroundEditBtn" class="mode-btn" onclick="toggleBackgroundEdit()" style="display:none">✋ 배경 대시보드 편집</button>
+      <button id="backgroundModeBtn" class="mode-btn" onclick="setHomeMode('background')">배경화면</button>
+      <button id="dashboardModeBtn" class="mode-btn" onclick="setHomeMode('dashboard')">대시보드</button>
+      <button id="backgroundEditBtn" class="mode-btn" onclick="toggleBackgroundEdit()" style="display:none">편집</button>
     </div>
 
     <div class="current-user-strip">
       <span>현재 사용자</span>
       <span id="currentUserBadge" class="current-user-badge" aria-label="냉장고" title="냉장고"></span>
       <select id="userSelector" class="user-select" onchange="changeCurrentUser(this.value)" disabled></select>
-      <button id="userSelectorUnlockBtn" class="user-select-unlock" onclick="unlockUserSelector()" title="다른 사람으로 변경" style="border:0;background:none;color:#8a97a8;font-size:12px;padding:4px 6px;cursor:pointer">🔒 변경</button>
+      <button id="userSelectorUnlockBtn" class="user-select-unlock" onclick="unlockUserSelector()" title="다른 사람으로 변경" style="border:0;background:none;color:#8a97a8;font-size:12px;padding:4px 6px;cursor:pointer">변경</button>
     </div>
 
     <!-- 가족사진을 앱의 메인 배경으로 사용하는 모드 -->
     <div id="backgroundHome" class="background-home">
       <div class="background-gradient"></div>
       <div id="bgEditBar" class="bg-editbar">
-        <span>✋ 카드를 이동하거나 <b>홈에서 숨기기</b> 할 수 있어요.</span>
+        <span>카드를 이동하거나 <b>홈에서 숨기기</b> 할 수 있어요.</span>
         <div class="bg-edit-actions">
           <button class="restore" onclick="restoreAllBackgroundWidgets()">숨긴 카드 복원</button>
           <button onclick="saveBackgroundLayout()">완료</button>
@@ -1038,41 +1038,41 @@ html body .toast{top:calc(var(--sat) + 12px)}
       <div id="backgroundWidgetLayer" class="background-widget-layer">
         <div id="bgWidgetFamily" class="bg-widget bg-widget-family" data-widget="family">
           <span class="bg-drag-handle">↔ 이동</span><button class="bg-hide-btn" onclick="hideBackgroundWidget('family',event)" title="홈에서 숨기기">×</button>
-          <div class="cardhead">👨‍👩‍👧‍👦 가족 구성원 <span class="more" onclick="goToPage('more')">관리 ›</span></div>
+          <div class="cardhead">가족 구성원 <span class="more" onclick="goToPage('more')">관리 ›</span></div>
           <div id="backgroundFamily" class="bg-family-list"></div>
         </div>
         <div id="bgWidgetSchedule" class="bg-widget bg-widget-schedule" data-widget="schedule">
           <span class="bg-drag-handle">↔ 이동</span><button class="bg-hide-btn" onclick="hideBackgroundWidget('schedule',event)" title="홈에서 숨기기">×</button>
-          <div class="cardhead">📅 오늘 일정 <span class="more" onclick="goToPage('schedule')">더보기 ›</span></div>
+          <div class="cardhead">오늘 일정 <span class="more" onclick="goToPage('schedule')">더보기 ›</span></div>
           <div id="backgroundScheduleBody"></div>
         </div>
         <div id="bgWidgetLocation" class="bg-widget bg-widget-location" data-widget="location">
           <span class="bg-drag-handle">↔ 이동</span><button class="bg-hide-btn" onclick="hideBackgroundWidget('location',event)" title="홈에서 숨기기">×</button>
-          <div class="cardhead">📍 가족 위치 <span class="more" onclick="goToPage('map')">모두 보기 ›</span></div>
+          <div class="cardhead">가족 위치 <span class="more" onclick="goToPage('map')">모두 보기 ›</span></div>
           <div id="backgroundLocationBody" class="home-location-list"></div>
         </div>
         <div id="bgWidgetNotice" class="bg-widget bg-widget-notice" data-widget="notice">
           <span class="bg-drag-handle">↔ 이동</span><button class="bg-hide-btn" onclick="hideBackgroundWidget('notice',event)" title="홈에서 숨기기">×</button>
-          <div class="cardhead">📢 새로운 공지 <span class="more" onclick="goToPage('notice')">더보기 ›</span></div>
+          <div class="cardhead">새로운 공지 <span class="more" onclick="goToPage('notice')">더보기 ›</span></div>
           <div id="backgroundNoticeBody"></div>
         </div>
       </div>
       <div class="background-copy">
         <strong>우리 가족</strong>
-        <span>함께라서 더 행복한 하루 ♥</span>
+        <span>함께라서 더 행복한 하루</span>
       </div>
     </div>
 
     <!-- 정보 확인이 편한 대시보드 모드 -->
     <div id="dashboardHome" class="dashboard-home">
       <div class="dashboard-family-card card">
-        <div class="cardhead">👨‍👩‍👧‍👦 가족 구성원 <span class="more" onclick="goToPage('more')">관리 ›</span></div>
+        <div class="cardhead">가족 구성원 <span class="more" onclick="goToPage('more')">관리 ›</span></div>
         <div class="dashboard-family" id="familyHome"></div>
         <div class="family-status-strip" id="familyStatusHome"></div>
       </div>
 
       <div class="dashboard-location-card card" onclick="openDashboardFamilyLocation()" style="cursor:pointer">
-        <div class="cardhead">📍 엄마찾아 삼만리~ 🎵 <span class="more" onclick="event.stopPropagation();goToPage('map')">가족 전체 보기 ›</span></div>
+        <div class="cardhead">엄마찾아 삼만리~ <span class="more" onclick="event.stopPropagation();goToPage('map')">가족 전체 보기 ›</span></div>
         <div class="location-mini-map" id="homeLocationMap">
           <div class="location-map-placeholder">가족 위치를 불러오는 중...</div>
         </div>
@@ -1081,19 +1081,19 @@ html body .toast{top:calc(var(--sat) + 12px)}
 
       <div class="dashboard-grid">
         <div class="card">
-          <div class="cardhead">📅 오늘 일정 <span class="more" onclick="goToPage('schedule')">더보기 ›</span></div>
+          <div class="cardhead">오늘 일정 <span class="more" onclick="goToPage('schedule')">더보기 ›</span></div>
           <div id="homeSchedList"></div>
         </div>
         <div class="card" id="homeMealCard" onclick="goToPage('meal')" style="cursor:pointer">
-          <div class="cardhead">🍱 오늘 메뉴 <span class="more">더보기 ›</span></div>
+          <div class="cardhead">오늘 메뉴 <span class="more">더보기 ›</span></div>
           <div id="homeMealBody"></div>
         </div>
         <div class="card notice">
-          <div class="cardhead">📢 새로운 공지 <span class="more" onclick="goToPage('notice')">더보기 ›</span></div>
+          <div class="cardhead">새로운 공지 <span class="more" onclick="goToPage('notice')">더보기 ›</span></div>
           <div id="homeNoticeBody"></div>
         </div>
         <div class="card">
-          <div class="cardhead">📸 최근 사진 <span class="more" onclick="goToPage('album')">더보기 ›</span></div>
+          <div class="cardhead">최근 사진 <span class="more" onclick="goToPage('album')">더보기 ›</span></div>
           <div class="photos" id="homePhotos"></div>
           <div class="card-caption">행복한 순간들을 함께 남겨요</div>
         </div>
@@ -1132,12 +1132,12 @@ html body .toast{top:calc(var(--sat) + 12px)}
     </div>
 
     <div id="groupReplyBar" class="chat-reply-bar">
-      <div class="reply-info"><div class="reply-label">↩️ <span class="reply-who"></span>에게 답장</div><div class="reply-text"></div></div>
+      <div class="reply-info"><div class="reply-label">↩ <span class="reply-who"></span>에게 답장</div><div class="reply-text"></div></div>
       <button onclick="cancelChatReply('group')" aria-label="답장 취소">✕</button>
     </div>
 
     <div id="dmReplyBar" class="chat-reply-bar">
-      <div class="reply-info"><div class="reply-label">↩️ <span class="reply-who"></span>에게 답장</div><div class="reply-text"></div></div>
+      <div class="reply-info"><div class="reply-label">↩ <span class="reply-who"></span>에게 답장</div><div class="reply-text"></div></div>
       <button onclick="cancelChatReply('dm')" aria-label="답장 취소">✕</button>
     </div>
 
@@ -1147,7 +1147,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
         class="file-btn"
         title="사진 공유">
 
-        📷
+        <svg class="toss-file-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><circle cx="8.6" cy="9.8" r="1.6"/><path d="m21 15.5-4.6-4.4a1.6 1.6 0 0 0-2.3 0L6.5 18"/></svg>
 
         <input
           type="file"
@@ -1173,14 +1173,14 @@ html body .toast{top:calc(var(--sat) + 12px)}
 
 
   <div id="scheduleMoreMenu" class="schedule-more-menu" style="display:none;position:fixed;z-index:90;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(20,30,50,.18);padding:6px;min-width:170px">
-    <button onclick="markSelectedScheduleAsAnniversary()" style="display:block;width:100%;border:0;background:transparent;text-align:left;padding:11px 12px;border-radius:10px;font-weight:700;font-size:13px">🎂 기념일로 지정</button>
-    <button onclick="deleteSelectedSchedule()" style="display:block;width:100%;border:0;background:transparent;text-align:left;padding:11px 12px;border-radius:10px;color:#e5484d;font-weight:700;font-size:13px">🗑️ 일정 삭제</button>
+    <button onclick="markSelectedScheduleAsAnniversary()" style="display:block;width:100%;border:0;background:transparent;text-align:left;padding:11px 12px;border-radius:10px;font-weight:700;font-size:13px">기념일로 지정</button>
+    <button onclick="deleteSelectedSchedule()" style="display:block;width:100%;border:0;background:transparent;text-align:left;padding:11px 12px;border-radius:10px;color:#e5484d;font-weight:700;font-size:13px">일정 삭제</button>
     <button onclick="hideScheduleMore()" style="display:block;width:100%;border:0;background:transparent;text-align:left;padding:11px 12px;border-radius:10px;color:var(--sub);font-size:13px">취소</button>
   </div>
 
   <div id="scheduleDeleteModal" class="schedule-delete-overlay" style="display:none">
     <div class="schedule-delete-card">
-      <div class="schedule-delete-title">🗑️ 일정 삭제</div>
+      <div class="schedule-delete-title">일정 삭제</div>
       <div id="scheduleDeleteText" class="schedule-delete-text"></div>
       <div class="schedule-delete-actions">
         <button class="schedule-delete-btn single" onclick="confirmScheduleDelete('single')">이번 일정만 삭제</button>
@@ -1192,7 +1192,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
 
   <div id="holidayModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:95;align-items:center;justify-content:center;padding:16px">
   <div class="card" style="width:100%;max-width:420px">
-    <div class="cardhead">🏖 휴일 관리 <button class="iconbtn" onclick="closeHolidayModal()">✕</button></div>
+    <div class="cardhead">휴일 관리 <button class="iconbtn" onclick="closeHolidayModal()">✕</button></div>
     <div class="small" style="margin-bottom:8px">관리자(아빠)가 가족 달력에 임의의 휴일을 지정할 수 있어요.</div>
     <input id="holidayDate" type="date" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px">
     <input id="holidayName" placeholder="휴일 이름 (예: 대체공휴일)" style="width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;margin-bottom:12px">
@@ -1211,9 +1211,8 @@ html body .toast{top:calc(var(--sat) + 12px)}
     <input id="calendarMonthPicker" type="month"
       onchange="changeCalendarMonthPicker(this.value)"
       style="border:0;background:transparent;font-size:22px;font-weight:800;color:var(--text);text-align:center">
-    <span>📅</span>
   </div>
-  <button id="holidayManageBtn" class="iconbtn" style="display:none;padding:7px 9px;font-size:12px" onclick="openHolidayModal()">🏖</button>
+  <button id="holidayManageBtn" class="iconbtn" style="display:none;padding:7px 9px;font-size:12px" onclick="openHolidayModal()">휴일</button>
   <button class="backbtn" onclick="changeCalendarMonth(1)">›</button>
 </div>
 
@@ -1256,18 +1255,18 @@ html body .toast{top:calc(var(--sat) + 12px)}
         <input
           id="schedText"
           class="field"
-          placeholder="일정 내용 (예: 🏥 병원 예약)">
+          placeholder="일정 내용 (예: 병원 예약)">
 
         <textarea
           id="schedMemo"
           class="field schedule-memo"
           rows="2"
-          placeholder="📝 일정 메모 (준비물, 장소, 전달사항 등)"></textarea>
+          placeholder="일정 메모 (준비물, 장소, 전달사항 등)"></textarea>
 
         <div id="schedCreatedBy" class="small" style="margin:2px 0 8px;padding:7px 10px;background:var(--soft);border-radius:10px;display:none"></div>
 
         <div class="reminder-row">
-          🔔 알림
+          알림
           <select id="schedReminder">
             <option value="0">알림 없음</option>
             <option value="10">10분 전</option>
@@ -1286,7 +1285,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
             <option value="monthly">매월 반복</option>
           </select>
           <div id="schedRepeatUntilWrap" style="display:none;grid-column:1/-1;margin-top:6px">
-            <label class="small" style="display:block;margin-bottom:4px">🔚 반복 종료일 <span style="opacity:.75">(선택 · 비워두면 기존처럼 12회)</span></label>
+            <label class="small" style="display:block;margin-bottom:4px">반복 종료일 <span style="opacity:.75">(선택 · 비워두면 기존처럼 12회)</span></label>
             <input id="schedRepeatUntil" class="field" type="date">
           </div>
           <select id="schedAssigned">
@@ -1312,7 +1311,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
 
   <section id="resources" class="page">
 
-    <div class="sectiontitle" style="display:flex;align-items:center;gap:8px"><button class="backbtn" onclick="goToPage('more')">‹ 뒤로</button><span>자료실 📁</span></div>
+    <div class="sectiontitle" style="display:flex;align-items:center;gap:8px"><button class="backbtn" onclick="goToPage('more')">‹ 뒤로</button><span>자료실</span></div>
 
     <div class="card">
       <div class="cardhead">
@@ -1338,7 +1337,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
 
   <section id="anniversary" class="page">
 
-    <div class="sectiontitle" style="display:flex;align-items:center;gap:8px"><button class="backbtn" onclick="goToPage('more')">‹ 뒤로</button><span>가족 기념일 🎂</span></div>
+    <div class="sectiontitle" style="display:flex;align-items:center;gap:8px"><button class="backbtn" onclick="goToPage('more')">‹ 뒤로</button><span>가족 기념일</span></div>
 
     <div class="card">
       <div class="cardhead">
@@ -1350,10 +1349,10 @@ html body .toast{top:calc(var(--sat) + 12px)}
 
       <div id="anniversaryForm" style="display:none">
         <select id="annivType" class="field">
-          <option value="🎂 생일">🎂 생일</option>
-          <option value="💍 결혼기념일">💍 결혼기념일</option>
-          <option value="🎉 가족 기념일">🎉 가족 기념일</option>
-          <option value="⭐ 기타">⭐ 기타</option>
+          <option value="🎂 생일">생일</option>
+          <option value="💍 결혼기념일">결혼기념일</option>
+          <option value="🎉 가족 기념일">가족 기념일</option>
+          <option value="⭐ 기타">기타</option>
         </select>
         <input id="annivName" class="field" placeholder="이름 또는 기념일 이름">
         <input id="annivDate" class="field" type="date">
@@ -1369,7 +1368,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
   <section id="map" class="page">
 
     <div class="sectiontitle">
-      가족 지도 📍
+      가족 지도
     </div>
 
     <div
@@ -1385,7 +1384,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
       <div class="cardhead">
 
         <span>
-          📡 내 위치 공유
+          내 위치 공유
         </span>
 
         <span
@@ -1465,7 +1464,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
       </button>
 
       <b style="font-size:19px">
-        공지사항 📢
+        공지사항
       </b>
 
       <span
@@ -1499,7 +1498,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
       </textarea>
 
       <input id="noticeFiles" type="file" accept="image/*" multiple style="display:none" onchange="noticeFilesChanged(this)">
-      <button id="noticePhotoBtn" type="button" class="notice-photo-btn" onclick="document.getElementById('noticeFiles').click()">📷 사진 추가</button>
+      <button id="noticePhotoBtn" type="button" class="notice-photo-btn" onclick="document.getElementById('noticeFiles').click()">사진 추가</button>
       <div id="noticePhotoPreview" class="notice-photo-preview"></div>
 
       <button
@@ -1531,7 +1530,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
       </button>
 
       <b style="font-size:19px">
-        식단 관리 🍱
+        식단 관리
       </b>
 
     </div>
@@ -1585,7 +1584,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
 
 
       <b style="font-size:19px">
-        가족 앨범 📸
+        가족 앨범
       </b>
 
 
@@ -1594,7 +1593,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
         class="iconbtn"
         style="margin-left:auto;cursor:pointer;font-size:13px;font-weight:700">
 
-        📷 사진 추가
+        사진 추가
 
         <input
           type="file"
@@ -1636,7 +1635,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
         class="lbbtn lbdel"
         onclick="deleteCurrentPhoto()">
 
-        🗑 삭제
+        삭제
 
       </button>
 
@@ -1675,8 +1674,8 @@ html body .toast{top:calc(var(--sat) + 12px)}
       <span
         class="calls"
         onclick="startVoiceCall()"
-        style="cursor:pointer">
-        📞
+        style="cursor:pointer" aria-label="음성통화">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 16.9v2.6a1.8 1.8 0 0 1-2 1.8 17.5 17.5 0 0 1-7.6-2.7 17.2 17.2 0 0 1-5.3-5.3A17.5 17.5 0 0 1 3.4 5.6 1.8 1.8 0 0 1 5.2 3.6h2.6a1.8 1.8 0 0 1 1.8 1.6c.1.9.4 1.7.7 2.5a1.8 1.8 0 0 1-.4 1.9L8.8 10.7a14 14 0 0 0 5.2 5.2l1.1-1.1a1.8 1.8 0 0 1 1.9-.4c.8.3 1.6.6 2.5.7a1.8 1.8 0 0 1 1.5 1.8z"/></svg>
       </span>
 
     </div>
@@ -1696,7 +1695,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
         class="file-btn"
         title="사진 공유">
 
-        📷
+        <svg class="toss-file-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><circle cx="8.6" cy="9.8" r="1.6"/><path d="m21 15.5-4.6-4.4a1.6 1.6 0 0 0-2.3 0L6.5 18"/></svg>
 
         <input
           type="file"
@@ -1726,7 +1725,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
   <section id="more" class="page">
 
     <div class="sectiontitle">
-      더보기 ☰
+      더보기
     </div>
 
 
@@ -1735,7 +1734,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
       onclick="goToPage('album')"
       style="cursor:pointer">
 
-      📸
+      <span class="toss-list-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><circle cx="8.6" cy="9.8" r="1.6"/><path d="m21 15.5-4.6-4.4a1.6 1.6 0 0 0-2.3 0L6.5 18"/></svg></span>
       <b>가족 앨범</b>
 
       <span>›</span>
@@ -1748,7 +1747,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
       onclick="goToPage('resources')"
       style="cursor:pointer">
 
-      📁
+      <span class="toss-list-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5a2 2 0 0 1 2-2h4.2l2 2.2H19a2 2 0 0 1 2 2v8.6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span>
       <b>자료실</b>
 
       <span>›</span>
@@ -1761,7 +1760,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
       onclick="goToPage('notice')"
       style="cursor:pointer">
 
-      📢
+      <span class="toss-list-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19.5 6.5a8.5 8.5 0 0 1 0 11"/></svg></span>
       <b>공지사항</b>
 
       <span>›</span>
@@ -1774,7 +1773,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
       onclick="goToPage('meal')"
       style="cursor:pointer">
 
-      🍱
+      <span class="toss-list-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12.5h17a8.5 8.5 0 0 1-17 0z"/><path d="M8 9c0-1.3 1.3-1.3 1.3-2.6M12 9c0-1.3 1.3-1.3 1.3-2.6M16 9c0-1.3 1.3-1.3 1.3-2.6"/></svg></span>
       <b>식단 관리</b>
 
       <span>›</span>
@@ -1787,7 +1786,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
       onclick="goToPage('anniversary')"
       style="cursor:pointer">
 
-      🎂
+      <span class="toss-list-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="9" width="17" height="11" rx="2.5"/><path d="M12 9v11M3.5 13.5h17"/><path d="M12 9c-1.8-3.6-5.6-3.4-5.6-1.2 0 1.7 3.6 1.2 5.6 1.2zM12 9c1.8-3.6 5.6-3.4 5.6-1.2 0 1.7-3.6 1.2-5.6 1.2z"/></svg></span>
       <b>가족 기념일</b>
 
       <span>›</span>
@@ -1801,7 +1800,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
 
       <div class="cardhead">
 
-        ⚙️ 가족 이름 관리
+        가족 이름 관리
 
         <span
           style="font-size:11px;color:var(--blue);font-weight:400">
@@ -1818,16 +1817,16 @@ html body .toast{top:calc(var(--sat) + 12px)}
 
       <button class="save" onclick="saveNames()">변경사항 저장</button>
 
-      <div class="cardhead" style="margin-top:18px">🖼️ 배경화면 가족사진</div>
+      <div class="cardhead" style="margin-top:18px">배경화면 가족사진</div>
       <div class="small" style="margin-bottom:10px">관리자(아빠)가 바꾸면 가족 모두의 배경화면 모드에 같은 사진이 적용됩니다.</div>
       <div id="backgroundPhotoPreview" style="height:150px;border-radius:18px;background:center/cover no-repeat url('./family-photo.jpg');border:1px solid var(--line);margin-bottom:9px;box-shadow:var(--shadow)"></div>
       <div style="display:flex;gap:7px;align-items:center">
-        <label class="save secondary-save" style="flex:1;text-align:center;cursor:pointer;margin:0">📷 사진 선택<input id="backgroundPhotoFile" type="file" accept="image/*" onchange="previewBackgroundPhoto(this.files[0])" style="display:none"></label>
+        <label class="save secondary-save" style="flex:1;text-align:center;cursor:pointer;margin:0">사진 선택<input id="backgroundPhotoFile" type="file" accept="image/*" onchange="previewBackgroundPhoto(this.files[0])" style="display:none"></label>
         <button class="save" style="flex:1;margin:0" onclick="saveBackgroundPhoto()">배경사진 적용</button>
       </div>
       <div id="backgroundPhotoStatus" class="small" style="margin-top:8px"></div>
 
-      <div class="cardhead" style="margin-top:18px">📍 가족별 위치 공유 관리</div>
+      <div class="cardhead" style="margin-top:18px">가족별 위치 공유 관리</div>
       <div class="small" style="margin-bottom:10px">관리자가 가족마다 위치 공유 여부를 개별로 설정합니다. 가족 계정에서는 이 설정을 변경할 수 없어요.</div>
       <div id="locationSharingManager" class="profile-manager"></div>
       <button class="save" onclick="saveFamilyLocationSharing()">위치 공유 설정 저장</button>
@@ -1861,9 +1860,9 @@ html body .toast{top:calc(var(--sat) + 12px)}
       <div class="location-detail-coord" id="locationDetailCoord"></div>
     </div>
     <div class="location-detail-actions">
-      <button class="sheetbtn" onclick="focusSelectedLocationFromDetail()">📍 지도에서 보기</button>
-      <button class="sheetbtn" onclick="navigateToSelectedFamilyLocation()">🚗 여기로 가기</button>
-      <button class="sheetbtn" id="trailBtn" style="display:none" onclick="showTodayTrail()">🧭 오늘 이동 경로</button>
+      <button class="sheetbtn" onclick="focusSelectedLocationFromDetail()">지도에서 보기</button>
+      <button class="sheetbtn" onclick="navigateToSelectedFamilyLocation()">여기로 가기</button>
+      <button class="sheetbtn" id="trailBtn" style="display:none" onclick="showTodayTrail()">오늘 이동 경로</button>
       <button class="sheetbtn cancel" onclick="closeLocationDetail()">닫기</button>
     </div>
   </div>
@@ -1887,8 +1886,8 @@ html body .toast{top:calc(var(--sat) + 12px)}
       <div class="location-detail-coord" id="placeDetailCoord"></div>
     </div>
     <div class="location-detail-actions">
-      <button class="sheetbtn" onclick="focusSelectedPlaceFromDetail()">📍 지도에서 보기</button>
-      <button id="placeDetailDeleteBtn" class="sheetbtn" style="background:#fff1f1;color:#dc2626" onclick="deleteSelectedPlaceFromDetail()">🗑️ 장소 삭제</button>
+      <button class="sheetbtn" onclick="focusSelectedPlaceFromDetail()">지도에서 보기</button>
+      <button id="placeDetailDeleteBtn" class="sheetbtn" style="background:#fff1f1;color:#dc2626" onclick="deleteSelectedPlaceFromDetail()">장소 삭제</button>
       <button class="sheetbtn cancel" onclick="closePlaceDetail()">닫기</button>
     </div>
   </div>
@@ -1902,15 +1901,15 @@ html body .toast{top:calc(var(--sat) + 12px)}
     </div>
     <div class="small" id="placeLongPressAddress" style="padding:10px 12px;background:#f7fafc;border-radius:12px;margin-bottom:10px">주소를 확인하고 있어요.</div>
     <select id="longPressPlaceType" class="field">
-      <option value="home">🏠 집</option>
-      <option value="company">🏢 회사</option>
-      <option value="school">🏫 학교</option>
-      <option value="academy">📚 학원</option>
-      <option value="other">⭐ 기타</option>
+      <option value="home">집</option>
+      <option value="company">회사</option>
+      <option value="school">학교</option>
+      <option value="academy">학원</option>
+      <option value="other">기타</option>
     </select>
     <input id="longPressPlaceName" class="field" placeholder="장소 이름 (예: 우리집, 삼성전자, ○○초등학교)">
     <div class="small" id="placeLongPressCoord"></div>
-    <button class="save" onclick="saveLongPressPlace()">📍 이 위치 저장</button>
+    <button class="save" onclick="saveLongPressPlace()">이 위치 저장</button>
     <button class="sheetbtn cancel" onclick="closePlaceLongPress()">취소</button>
   </div>
 </div>
@@ -1922,7 +1921,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
       <div><b>가족 구성원 추가</b><div class="small">이름과 프로필 사진을 함께 설정하세요.</div></div>
     </div>
     <input id="newMemberName" class="field" placeholder="가족 구성원 이름">
-    <label class="save secondary-save" style="display:block;text-align:center;cursor:pointer">📷 프로필 사진 선택<input id="newMemberPhoto" type="file" accept="image/*" style="display:none" onchange="previewNewMemberPhoto(this.files[0])"></label>
+    <label class="save secondary-save" style="display:block;text-align:center;cursor:pointer">프로필 사진 선택<input id="newMemberPhoto" type="file" accept="image/*" style="display:none" onchange="previewNewMemberPhoto(this.files[0])"></label>
     <button class="save" onclick="saveNewFamilyMember()">추가하기</button>
     <button class="sheetbtn cancel" onclick="closeAddMemberModal()">취소</button>
   </div>
@@ -1960,7 +1959,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
       class="sheetbtn"
       onclick="openDm()">
 
-      💬 1:1 채팅
+      1:1 채팅
 
       <span
         id="sheetBadge"
@@ -1975,7 +1974,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
       class="sheetbtn"
       onclick="startVoiceCall()">
 
-      📞 음성통화
+      음성통화
 
     </button>
 
@@ -1984,7 +1983,7 @@ html body .toast{top:calc(var(--sat) + 12px)}
       class="sheetbtn"
       onclick="startVideoCall()">
 
-      🎥 영상통화
+      영상통화
 
     </button>
 
@@ -2548,7 +2547,7 @@ function initUserSelector() {
     const fridgeOption =
       `<option value="${FRIDGE_USER}" ${isFridgeUser(currentUser)?'selected':''}>
 
-            🧊 ${FRIDGE_USER}
+            ${FRIDGE_USER}
 
           </option>`;
 
@@ -2563,7 +2562,7 @@ function initUserSelector() {
             value="${name}"
             ${name===currentUser?'selected':''}>
 
-            👤 ${name}
+            ${name}
             ${name===ADMIN_NAME?' (관리자)':''}
 
           </option>`
@@ -2669,7 +2668,7 @@ function getHomeNotifications(){try{const v=JSON.parse(localStorage.getItem(HOME
 function saveHomeNotifications(list){localStorage.setItem(HOME_NOTIFICATIONS_KEY,JSON.stringify((list||[]).slice(0,HOME_NOTIFICATIONS_MAX)));updateHomeNotificationBadge()}
 function addHomeNotification(type,title,body,meta={}){const list=getHomeNotifications();list.unshift({id:`${Date.now()}-${Math.random().toString(36).slice(2,8)}`,type,title:String(title||'알림'),body:String(body||''),createdAt:new Date().toISOString(),read:false,...meta});saveHomeNotifications(list)}
 function formatNotificationTime(iso){const d=new Date(iso);if(Number.isNaN(d.getTime()))return '';const diff=Math.max(0,Date.now()-d.getTime());if(diff<60000)return '방금 전';if(diff<3600000)return `${Math.floor(diff/60000)}분 전`;if(diff<86400000)return `${Math.floor(diff/3600000)}시간 전`;return `${d.getMonth()+1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`}
-function notificationIcon(type){return type==='dm'?'💬':type==='group'?'👨‍👩‍👧‍👦':type==='video'?'🎥':type==='schedule'?'📅':type==='notice'?'📢':'🔔'}
+function notificationIcon(type){const ic=(p)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;if(type==='dm'||type==='group')return ic('<path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z"/>');if(type==='video')return ic('<path d="M15 10.5 21 7v10l-6-3.5z"/><rect x="3" y="6" width="12" height="12" rx="2.5"/>');if(type==='schedule')return ic('<rect x="3" y="5" width="18" height="16" rx="3.5"/><path d="M8 3v4M16 3v4M3 10h18"/>');if(type==='notice')return ic('<path d="M4 10v4a1 1 0 0 0 1 1h2l5 4V5L7 9H5a1 1 0 0 0-1 1z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>');return ic('<path d="M18 8.5a6 6 0 0 0-12 0c0 6-2.2 7.5-2.2 7.5h16.4S18 14.5 18 8.5z"/><path d="M13.7 19.5a2 2 0 0 1-3.4 0"/>');}
 function updateHomeNotificationBadge(){
   const el=document.getElementById('homeNoticeBadge'); if(!el)return;
   const list=getHomeNotifications();
@@ -2681,7 +2680,7 @@ function syncExistingGroupNotifications(){
   const lastRead=localStorage.getItem(GROUP_LAST_READ_KEY)||'1970-01-01T00:00:00.000Z';
   const existing=new Set(getHomeNotifications().filter(n=>n.type==='group'&&n.messageId).map(n=>String(n.messageId)));
   groupChat.filter(m=>m.sender_name!==currentUser && m.created_at>lastRead && !existing.has(String(m.id))).slice(-20).forEach(m=>{
-    const body=(m.content||'').startsWith('[IMAGE]:')?'📷 사진을 보냈습니다.':(m.content||'');
+    const body=(m.content||'').startsWith('[IMAGE]:')?'사진을 보냈습니다.':(m.content||'');
     addHomeNotification('group',`${m.sender_name}님의 가족톡`,body,{messageId:m.id});
   });
   updateHomeNotificationBadge();
@@ -2925,13 +2924,13 @@ function toggleBackgroundEdit(){
   backgroundEditMode=!backgroundEditMode;
   document.getElementById('bgEditBar')?.classList.toggle('show',backgroundEditMode);
   document.querySelectorAll('.bg-widget').forEach(el=>el.classList.toggle('editable',backgroundEditMode));
-  const btn=document.getElementById('backgroundEditBtn'); if(btn)btn.textContent=backgroundEditMode?'✋ 편집 중':'✋ 배경 대시보드 편집';
+  const btn=document.getElementById('backgroundEditBtn'); if(btn)btn.textContent=backgroundEditMode?'편집 중':'편집';
   if(backgroundEditMode){applyBackgroundWidgetPositions();setupBackgroundDrag();}
 }
 function exitBackgroundEdit(){
   backgroundEditMode=false; document.getElementById('bgEditBar')?.classList.remove('show');
   document.querySelectorAll('.bg-widget').forEach(el=>el.classList.remove('editable','dragging'));
-  const btn=document.getElementById('backgroundEditBtn'); if(btn)btn.textContent='✋ 배경 대시보드 편집';
+  const btn=document.getElementById('backgroundEditBtn'); if(btn)btn.textContent='편집';
 }
 function saveBackgroundLayout(){
   if(!backgroundEditMode)return;
@@ -2968,7 +2967,7 @@ function renderHomeLocationDashboard(){
     const status=age<5*60*1000?'online':age<30*60*1000?'moving':'offline';
     const label=status==='online'?'정상':status==='moving'?'최근 업데이트':'오프라인';
     const time=loc?formatLocationTime(loc.updated_at):'위치 없음';
-    const place=getCurrentPlaceLabel(name); return `<div class="home-location-item"><span class="status-dot ${status}"></span><span class="loc-name">${icons[i]||'👤'} ${escapeHtml(name)}</span><span class="loc-time">${escapeHtml(place)} · ${label} · ${time}</span></div>`;
+    const place=getCurrentPlaceLabel(name); return `<div class="home-location-item"><span class="status-dot ${status}"></span><span class="loc-name">${escapeHtml(name)}</span><span class="loc-time">${escapeHtml(place)} · ${label} · ${time}</span></div>`;
   }).join('');
 }
 
@@ -3116,7 +3115,7 @@ function renderFamily(){
       <div class="member-editor">
         <div class="member-avatar-wrap">
           <img class="member-avatar-img" id="profilePreview${i}" src="${profileSrc(i)||''}" alt="${escapeHtml(n)}" onerror="this.style.display='none'">
-          <span class="member-camera">📷</span>
+          <span class="member-camera"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8.5a2 2 0 0 1 2-2h1.8l1.2-1.8h6l1.2 1.8H18a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.8" r="3"/></svg></span>
         </div>
         <div class="member-info">
           <input class="member-name-input" id="name${i}" value="${escapeHtml(n)}" placeholder="가족 이름">
@@ -3430,7 +3429,7 @@ async function requestReminderPermission(){
   catch(e){ return false; }
 }
 function fireScheduleReminder(text, date, time){
-  const msg = `🔔 ${time} 일정: ${text}`;
+  const msg = `${time} 일정: ${text}`;
   showToast(msg);
   addHomeNotification('schedule', '일정 알림', `${time} · ${text}`, {date,time, scheduleKey:scheduleReminderKey(date,time,text)});
   updateHomeNotificationBadge();
@@ -4291,7 +4290,7 @@ function initDmRealtime(){
                 '[IMAGE]:'
               )
 
-                ? '📷 사진을 보냈습니다.'
+                ? '사진을 보냈습니다.'
 
                 : msg.content;
 
@@ -4761,7 +4760,7 @@ function openVideoCallUI(name,status){
   // 카메라가 없는 기기는 음성 전용으로 열린다
   const audioOnly=!!(videoLocalStream && videoLocalStream.getVideoTracks().length===0);
   const title=document.getElementById('videoCallTitle');
-  if(title) title.textContent=audioOnly?`🎙️ ${name}님과 음성통화`:`🎥 ${name}님과 영상통화`;
+  if(title) title.textContent=audioOnly?`${name}님과 음성통화`:`${name}님과 영상통화`;
   setVideoStatus((status||'연결 준비 중…')+(audioOnly?' · 카메라 없이 음성으로 연결':''));
   document.getElementById('videoCallOverlay')?.classList.add('show');
   videoCallStartedAt=Date.now();
@@ -5113,7 +5112,7 @@ async function initGroupChat(){
                   '[IMAGE]:'
                 )
 
-                  ? '📷 사진을 보냈습니다.'
+                  ? '사진을 보냈습니다.'
 
                   : payload.new.content;
 
@@ -5228,7 +5227,7 @@ function renderGroup(){
           '[IMAGE]:'
         )
 
-          ? '📷 사진'
+          ? '사진'
 
           : last.content;
 
@@ -5895,7 +5894,7 @@ async function markSelectedScheduleAsAnniversary(){
   await initSchedule();
   renderCalendar();
   renderSchedList();
-  alert(`🎂 ${name}이(가) 매년 반복되는 기념일로 지정됐어요.`);
+  alert(`${name}이(가) 매년 반복되는 기념일로 지정됐어요.`);
 }
 
 function renderSchedList(){
@@ -6406,7 +6405,7 @@ function renderNoticePreview(){
   const el=document.getElementById('noticePhotoPreview');if(!el)return;
   el.innerHTML=noticePendingFiles.map((f,i)=>`<div class="notice-thumb"><img src="${f.preview}" alt=""><button type="button" onclick="removeNoticePhoto(${i})">✕</button></div>`).join('');
   const b=document.getElementById('noticePhotoBtn');
-  if(b)b.textContent=noticePendingFiles.length?`📷 사진 추가 (${noticePendingFiles.length}/5)`:'📷 사진 추가';
+  if(b)b.textContent=noticePendingFiles.length?`사진 추가 (${noticePendingFiles.length}/5)`:'사진 추가';
 }
 
 function noticeFilesChanged(input){
@@ -6561,7 +6560,7 @@ function renderNotice(){
 
   /* 대시보드 홈: 제목만 보이고, 누르면 상세 */
   homeElem.innerHTML=noticeData.length
-    ? noticeData.slice(0,5).map(n=>`<div class="notice-title-row" onclick="openNoticeDetail(${n.id})"><span class="nt-title">${escapeHtml(n.title||'공지')}</span>${noticeImgs(n).length?'<span>📷</span>':''}<span class="nt-arrow">›</span></div>`).join('')
+    ? noticeData.slice(0,5).map(n=>`<div class="notice-title-row" onclick="openNoticeDetail(${n.id})"><span class="nt-title">${escapeHtml(n.title||'공지')}</span>${noticeImgs(n).length?'<span class="nt-photo">사진</span>':''}<span class="nt-arrow">›</span></div>`).join('')
     : '<div class="small">등록된 공지가 없어요.</div>';
 }
 
@@ -6920,7 +6919,7 @@ function renderMeal(){
     today
 
       ? `<div class="mealpic">
-           🍚 🥘
+           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12.5h17a8.5 8.5 0 0 1-17 0z"/><path d="M8 9c0-1.3 1.3-1.3 1.3-2.6M12 9c0-1.3 1.3-1.3 1.3-2.6M16 9c0-1.3 1.3-1.3 1.3-2.6"/></svg>
          </div>
 
          <b>
@@ -8860,7 +8859,7 @@ function renderLocationList(){
 
               <small>
 
-                ${hasLocation ? `마지막 업데이트: ${lastTime}${acc}` : '📍 위치 공유를 시작하지 않았어요'} · ${placeLabel}
+                ${hasLocation ? `마지막 업데이트: ${lastTime}${acc}` : '위치 공유를 시작하지 않았어요'} · ${placeLabel}
 
               </small>
 
@@ -8868,7 +8867,7 @@ function renderLocationList(){
 
 
             <span>
-              ${hasLocation ? '📍' : '🚫'}
+              ›
             </span>
 
           </div>`;
@@ -9459,6 +9458,19 @@ const HOME_WEATHER_LAT = 37.2005;
 const HOME_WEATHER_LON = 127.0957;
 let homeWeatherTimer = null;
 
+
+function weatherIconSvg(e){
+  const s=(p)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+  if(e==='☀️') return s('<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/>');
+  if(e==='⛅'||e==='🌤️') return s('<circle cx="9" cy="9" r="3.2"/><path d="M9 3.2v1.4M3.2 9h1.4M4.9 4.9l1 1M13.1 4.9l-1 1"/><path d="M8.5 19.5h9.2a3.2 3.2 0 0 0 .3-6.4 4.6 4.6 0 0 0-8.9-.9 3.7 3.7 0 0 0-.6 7.3z"/>');
+  if(e==='☁️') return s('<path d="M7.2 18.5h10.4a3.6 3.6 0 0 0 .4-7.2 5.2 5.2 0 0 0-10-1 4.2 4.2 0 0 0-.8 8.2z"/>');
+  if(e==='🌫️') return s('<path d="M4 9h16M6 13h12M4 17h16M8 5h8"/>');
+  if(e==='🌦️'||e==='🌧️') return s('<path d="M7.2 15.5h10.4a3.4 3.4 0 0 0 .4-6.8 5 5 0 0 0-9.6-1 3.9 3.9 0 0 0-.8 7.8z"/><path d="M9 18.2l-.7 2M13 18.2l-.7 2M17 18.2l-.7 2"/>');
+  if(e==='🌨️'||e==='❄️') return s('<path d="M7.2 15h10.4a3.4 3.4 0 0 0 .4-6.8 5 5 0 0 0-9.6-1 3.9 3.9 0 0 0-.8 7.8z"/><path d="M9 18.4v1.8M8.2 19.3h1.6M13 18.4v1.8M12.2 19.3h1.6M17 18.4v1.8M16.2 19.3h1.6"/>');
+  if(e==='⛈️') return s('<path d="M7.2 15h10.4a3.4 3.4 0 0 0 .4-6.8 5 5 0 0 0-9.6-1 3.9 3.9 0 0 0-.8 7.8z"/><path d="M13 16.2l-1.6 2.8h2.4l-1.4 2.8"/>');
+  return s('<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2"/>');
+}
+
 function getWeatherInfo(code){
   const map={
     0:['☀️','맑음'],
@@ -9504,13 +9516,13 @@ async function loadHomeWeather(){
     const current=Math.round(Number(data?.current?.temperature_2m));
     const high=Math.round(Number(data?.daily?.temperature_2m_max?.[0]));
     const low=Math.round(Number(data?.daily?.temperature_2m_min?.[0]));
-    icon.textContent=weatherIcon;
+    icon.innerHTML=weatherIconSvg(weatherIcon);
     temp.textContent=Number.isFinite(current)?`${current}°`:'--°';
     desc.textContent=`${weatherDesc} · ${Number.isFinite(high)?high:'--'}°/${Number.isFinite(low)?low:'--'}°`;
     box.classList.remove('loading','home-weather-error');
   }catch(e){
     console.warn('오늘의 날씨 로딩 실패:',e);
-    icon.textContent='🌤️';
+    icon.innerHTML=weatherIconSvg('🌤️');
     temp.textContent='--°';
     desc.textContent='날씨 확인 실패';
     box.classList.remove('loading');
@@ -9821,13 +9833,13 @@ renderSchedList=function(){
   el.innerHTML=list.length?list.map(it=>{
     const done=it.completed?'schedule-done':'';
     const ann=it.isVirtualAnniversary;
-    return `<div class="row"><input type="checkbox" ${it.completed?'checked':''} ${ann?'disabled':''} onchange="toggleScheduleCompleted(${typeof it.id==='number'?it.id:`'${it.id}'`})" style="margin-right:7px"><span class="time">${escapeHtml(it.time||'')}</span><span class="${done}" style="flex:1;cursor:${ann?'default':'pointer'}" ${ann?'':'onclick="editSched('+it.id+')"'}>${escapeHtml(it.text||'')} ${it.assignedTo?`<span class="sched-assignee">👤${escapeHtml(it.assignedTo)}</span>`:''}</span>${ann?'':`<button class="del" title="더보기" style="font-size:18px;color:#7b8494" onclick="event.stopPropagation();showScheduleMore(${it.id},event)">⋮</button>`}</div>`;
+    return `<div class="row"><input type="checkbox" ${it.completed?'checked':''} ${ann?'disabled':''} onchange="toggleScheduleCompleted(${typeof it.id==='number'?it.id:`'${it.id}'`})" style="margin-right:7px"><span class="time">${escapeHtml(it.time||'')}</span><span class="${done}" style="flex:1;cursor:${ann?'default':'pointer'}" ${ann?'':'onclick="editSched('+it.id+')"'}>${escapeHtml(it.text||'')} ${it.assignedTo?`<span class="sched-assignee">${escapeHtml(it.assignedTo)}</span>`:''}</span>${ann?'':`<button class="del" title="더보기" style="font-size:18px;color:#7b8494" onclick="event.stopPropagation();showScheduleMore(${it.id},event)">⋮</button>`}</div>`;
   }).join(''):'<div class="small" style="padding:10px 0">등록된 일정이 없어요.</div>';
   renderHomeSchedule();
 };
 
 const _origRenderHomeSchedule=renderHomeSchedule;
-renderHomeSchedule=function(){_origRenderHomeSchedule();const el=document.getElementById('homeSchedList');if(!el)return;const list=(scheduleData[todayKey()]||[]).slice().sort((a,b)=>a.time.localeCompare(b.time)).slice(0,5);el.innerHTML=list.length?list.map(it=>`<div class="row ${it.completed?'schedule-done':''}"><span class="time">${escapeHtml(it.time)}</span>${escapeHtml(it.text||'')} ${it.assignedTo?`<span class="sched-assignee">👤${escapeHtml(it.assignedTo)}</span>`:''}</div>`).join(''):'<div class="small" style="padding:6px 0">오늘 등록된 일정이 없어요.</div>';};
+renderHomeSchedule=function(){_origRenderHomeSchedule();const el=document.getElementById('homeSchedList');if(!el)return;const list=(scheduleData[todayKey()]||[]).slice().sort((a,b)=>a.time.localeCompare(b.time)).slice(0,5);el.innerHTML=list.length?list.map(it=>`<div class="row ${it.completed?'schedule-done':''}"><span class="time">${escapeHtml(it.time)}</span>${escapeHtml(it.text||'')} ${it.assignedTo?`<span class="sched-assignee">${escapeHtml(it.assignedTo)}</span>`:''}</div>`).join(''):'<div class="small" style="padding:6px 0">오늘 등록된 일정이 없어요.</div>';};
 
 const _origRenderNotice=renderNotice;
 renderNotice=function(){_origRenderNotice();const list=document.getElementById('noticeList');if(!list)return;const reads=window.v19NoticeReads||new Set();list.querySelectorAll('.noticeitem').forEach((el,idx)=>{const n=noticeData[idx];if(!n)return;if(!reads.has(String(n.id)))el.classList.add('notice-important');const rd=document.createElement('div');rd.className='notice-read';rd.textContent=reads.has(String(n.id))?'✓ 내가 읽음':'● 읽지 않음';el.appendChild(rd);el.onclick=(e)=>{if(e.target.closest('button'))return;markNoticeRead(n.id);};});};
@@ -9882,13 +9894,13 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
 .tb-foot{padding:6px 14px 9px;font-size:10.5px;color:#9aa3b0;border-top:1px solid #eef0f3}
 </style>
 <div id="trailBar"><div class="tb-head"><div class="tb-title" id="trailTitle"></div><button onclick="selectTrailSeg(-1)">전체</button><button onclick="clearTodayTrail()">닫기</button></div><div id="trailList"></div><div class="tb-foot">기록은 30m 이동 또는 10분마다 저장돼서 시각은 최대 10분 정도 차이 날 수 있어요.</div></div>
-<div class="notice-detail-overlay" id="noticeDetailOverlay" onclick="if(event.target===this)closeNoticeDetail()"><div class="notice-detail"><div class="notice-detail-head"><span>📢 공지사항</span><button onclick="closeNoticeDetail()">닫기</button></div><div id="noticeDetailBody"></div></div></div>
+<div class="notice-detail-overlay" id="noticeDetailOverlay" onclick="if(event.target===this)closeNoticeDetail()"><div class="notice-detail"><div class="notice-detail-head"><span>공지사항</span><button onclick="closeNoticeDetail()">닫기</button></div><div id="noticeDetailBody"></div></div></div>
 
-<div class="notice-center-overlay" id="noticeCenterOverlay" onclick="if(event.target===this)closeHomeNotifications()"><div class="notice-center"><div class="notice-center-head"><div class="notice-center-title">🔔 알림</div><div class="notice-center-actions"><button onclick="markAllHomeNotificationsRead()">모두 읽음</button><button onclick="clearHomeNotifications()">전체 삭제</button><button onclick="closeHomeNotifications()">닫기</button></div></div><div class="notice-center-list" id="noticeCenterList"></div></div></div>
+<div class="notice-center-overlay" id="noticeCenterOverlay" onclick="if(event.target===this)closeHomeNotifications()"><div class="notice-center"><div class="notice-center-head"><div class="notice-center-title">알림</div><div class="notice-center-actions"><button onclick="markAllHomeNotificationsRead()">모두 읽음</button><button onclick="clearHomeNotifications()">전체 삭제</button><button onclick="closeHomeNotifications()">닫기</button></div></div><div class="notice-center-list" id="noticeCenterList"></div></div></div>
 
 <div class="status-modal-overlay" id="statusModalOverlay" onclick="if(event.target===this)closeMyStatusPicker()">
   <div class="status-modal">
-    <div class="status-modal-head"><span>❤️ 내 상태 바꾸기</span><button class="status-modal-close" onclick="closeMyStatusPicker()">닫기</button></div>
+    <div class="status-modal-head"><span>내 상태 바꾸기</span><button class="status-modal-close" onclick="closeMyStatusPicker()">닫기</button></div>
     <div class="small">지금 사용 중인 내 이름으로만 상태가 저장돼요.</div>
     <div class="status-picker" id="myStatusPicker"></div>
   </div>
@@ -9896,7 +9908,7 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
 
 <div class="status-modal-overlay" id="repeatDeleteOverlay" onclick="if(event.target===this)finishRepeatDelete('cancel')">
   <div class="status-modal">
-    <div class="status-modal-head"><span>🗑️ 일정 삭제</span><button class="status-modal-close" onclick="finishRepeatDelete('cancel')">취소</button></div>
+    <div class="status-modal-head"><span>일정 삭제</span><button class="status-modal-close" onclick="finishRepeatDelete('cancel')">취소</button></div>
     <div class="small" style="margin-bottom:12px">반복 일정에서 어떻게 삭제할까요?</div>
     <div id="repeatDeleteTitle" style="font-weight:800;margin-bottom:14px;word-break:break-word"></div>
     <div style="display:flex;gap:8px">
@@ -9907,7 +9919,7 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
 </div>
 <div class="schedule-delete-overlay" id="scheduleEditModal" style="display:none">
   <div class="schedule-delete-card">
-    <div class="schedule-delete-title">✏️ 반복 일정 수정</div>
+    <div class="schedule-delete-title">반복 일정 수정</div>
     <div id="scheduleEditText" class="schedule-delete-text"></div>
     <div class="schedule-edit-actions">
       <button class="schedule-edit-btn single" onclick="confirmScheduleEdit('single')">이번 일정만 수정</button>
@@ -9932,7 +9944,7 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
   }
   function replyText(content){
     if(!content)return '';
-    return content.startsWith('[IMAGE]:')?'📷 사진':String(content);
+    return content.startsWith('[IMAGE]:')?'사진':String(content);
   }
   function replyQuoteHtml(m){
     if(!m?.reply_to_id)return '';
@@ -10002,7 +10014,7 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
         el.insertAdjacentElement('afterend',bar);
       }
       const st=currentStatus();
-      bar.innerHTML=`<div class="my-status-text">❤️ 내 상태: ${escapeHtml(st.status_emoji||'😊')} ${escapeHtml(st.status_text||'좋아요')}</div><button onclick="openMyStatusPicker()">상태 바꾸기</button>`;
+      bar.innerHTML=`<div class="my-status-text">내 상태: ${escapeHtml(st.status_emoji||'😊')} ${escapeHtml(st.status_text||'좋아요')}</div><button onclick="openMyStatusPicker()">상태 바꾸기</button>`;
     }
   };
 
@@ -10085,9 +10097,9 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
     const p=document.getElementById('reactionPopover');if(!p||!bubble)return;
     reactionTarget={type,id};
     const msg=getReplyMessage(type,id);
-    const deleteAction=msg&&msg.sender_name===currentUser?`<button class="delete-action" onclick="deleteChatMessage('${type}','${id}')">🗑️ 삭제</button>`:'';
-    const editAction=msg&&msg.sender_name===currentUser?`<button class="edit-action" onclick="editChatMessage('${type}','${id}')">✏️ 수정</button>`:'';
-    p.innerHTML=`<button class="reply-action" onclick="startChatReply('${type}','${id}')">↩️ 답장</button>`+editAction+deleteAction+['👍','❤️','😂','👏'].map(e=>`<button onclick="chooseReaction('${type}','${id}','${e}')">${e}</button>`).join('');
+    const deleteAction=msg&&msg.sender_name===currentUser?`<button class="delete-action" onclick="deleteChatMessage('${type}','${id}')">삭제</button>`:'';
+    const editAction=msg&&msg.sender_name===currentUser?`<button class="edit-action" onclick="editChatMessage('${type}','${id}')">수정</button>`:'';
+    p.innerHTML=`<button class="reply-action" onclick="startChatReply('${type}','${id}')">↩ 답장</button>`+editAction+deleteAction+['👍','❤️','😂','👏'].map(e=>`<button onclick="chooseReaction('${type}','${id}','${e}')">${e}</button>`).join('');
     p.style.position='fixed';
     p.style.display='flex';
 
@@ -10409,7 +10421,7 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
     const it=(scheduleData[selectedDate]||[]).find(x=>String(x.id)===String(id));
     if(!it)return;
     const memo=document.getElementById('schedMemo');if(memo)memo.value=it.memo||'';
-    const created=document.getElementById('schedCreatedBy');if(created){created.style.display='block';created.textContent=`👤 등록자: ${it.createdBy||'알 수 없음'}`;}
+    const created=document.getElementById('schedCreatedBy');if(created){created.style.display='block';created.textContent=`등록자: ${it.createdBy||'알 수 없음'}`;}
     const repeat=it.repeatType||'none';
     /* 수정 중에는 기간(시작/종료일) 입력을 선택한 날짜로 맞춰, 이전 입력값 때문에 반복 선택이 잠기지 않게 한다 */
     const sdEl=document.getElementById('schedStartDate'),edEl=document.getElementById('schedEndDate');
@@ -10482,7 +10494,7 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
         if(!existing){
           const d=document.createElement('div');d.className='schedule-memo-preview';
           d.style.cssText='font-size:10px;color:var(--sub);margin-top:3px;line-height:1.35;';
-          d.textContent='📝 '+it.memo;
+          d.textContent=it.memo;
           const target=row.querySelector('span[style*="flex:1"]');
           if(target)target.appendChild(d);
         }
@@ -10499,7 +10511,7 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
     const repeat=document.getElementById('schedRepeat');if(repeat)repeat.value='none';
     const until=document.getElementById('schedRepeatUntil');if(until){until.value='';until.min=selectedDate||'';}
     updateRepeatUntilUI();
-    const created=document.getElementById('schedCreatedBy');if(created){created.style.display='block';created.textContent=`👤 등록자: ${currentUser||'알 수 없음'}`;}
+    const created=document.getElementById('schedCreatedBy');if(created){created.style.display='block';created.textContent=`등록자: ${currentUser||'알 수 없음'}`;}
   };
 })();
 </script>
@@ -11287,6 +11299,101 @@ html body .dmbar button{flex:0 0 auto;width:auto;min-width:0;height:40px;border:
   .brand-block .title{font-size:26px;}
   .dashboard-grid .card{padding:14px 12px 13px;border-radius:20px;}
   .home-location-item{font-size:11px;padding:8px 9px;}
+}
+</style>
+
+<style id="toss-theme-v85">
+/* ===== 완후율 v8.5: 토스(Toss) 스타일 마감 — 장식 이모지 정리, 단색 SVG 아이콘, 여백·타이포 강화 ===== */
+/* ── 홈 헤더 ── */
+.home-header{align-items:center;margin-bottom:16px;gap:10px;}
+.brand-block .title{font-size:28px;font-weight:800;letter-spacing:-0.045em;line-height:1.15;color:var(--text);}
+.brand-block .sub{font-size:13.5px;font-weight:500;color:#8B95A1;margin-top:4px;letter-spacing:-0.03em;}
+.home-date{font-size:12.5px;font-weight:700;color:var(--blue);margin-top:4px;}
+.round-action{display:grid;place-items:center;padding:0;font-size:0;line-height:0;}
+.round-action .toss-bell{width:22px;height:22px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+.home-weather{height:44px;padding:0 12px 0 9px;border-radius:16px;gap:7px;}
+.home-weather-icon{width:26px;height:26px;flex:0 0 26px;display:grid;place-items:center;color:#3182F6;font-size:0;line-height:0;}
+.home-weather-icon svg{width:24px;height:24px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+.home-weather-temp{font-size:14px;font-weight:800;}
+.home-weather-desc{font-size:10.5px;font-weight:500;color:#8B95A1;}
+
+/* ── 모드 전환 세그먼트 ── */
+.home-mode-switch{background:#E8EBEE;border-radius:14px;padding:3px;gap:2px;margin-bottom:12px;}
+.mode-btn{font-size:13px;font-weight:700;padding:9px 14px;border-radius:11px;letter-spacing:-0.02em;}
+.mode-btn.active{color:var(--blue);background:#fff;box-shadow:0 1px 4px rgba(25,31,40,.08);}
+
+/* ── 현재 사용자 ── */
+.current-user-strip{margin-bottom:14px;gap:6px;font-size:11.5px;font-weight:500;color:var(--ter);}
+.current-user-strip .user-select{padding:6px 12px;font-size:12px;font-weight:700;color:#4E5968;border-color:var(--line);border-radius:999px;}
+.current-user-strip .user-select-unlock{font-size:11.5px!important;font-weight:600;color:var(--ter)!important;}
+
+/* ── 카드 여백·타이포 ── */
+.card{padding:20px;}
+.dashboard-family-card,.dashboard-location-card{padding:22px 20px 20px;margin-bottom:14px;}
+.dashboard-grid{gap:14px;}
+.dashboard-grid .card{padding:18px 16px 16px;border-radius:24px;}
+.cardhead{font-size:16px;font-weight:700;letter-spacing:-0.03em;color:var(--text);margin-bottom:14px;}
+.dashboard-grid .cardhead{font-size:14.5px;margin-bottom:12px;}
+.more{font-size:12.5px;font-weight:500;color:var(--ter);}
+.small{color:var(--sub);}
+.sectiontitle{font-size:26px;font-weight:800;letter-spacing:-0.045em;margin:8px 2px 18px;}
+
+/* ── 가족 구성원 ── */
+.dashboard-family .avatar{width:56px;height:56px;border-color:#EEF1F4;}
+.family-status-chip{background:var(--soft);}
+.family-status-mybar{padding:9px 10px 9px 14px;}
+
+/* ── 위치 카드 ── */
+.location-mini-map{height:168px;}
+.home-location-list{gap:8px;margin-top:12px;}
+.home-location-item{padding:10px 12px;}
+
+/* ── 목록·더보기 ── */
+.listitem{padding:16px 18px;margin-bottom:12px;border-radius:22px;}
+.listitem > b{font-size:15.5px;}
+.listitem > span:last-child{color:#B0B8C1;font-size:17px;line-height:1;}
+.listitem > .toss-list-ic{flex:0 0 44px!important;width:44px;height:44px;border-radius:14px;background:var(--blue-tint);color:var(--blue);display:grid;place-items:center;}
+.listitem > .toss-list-ic svg{width:23px;height:23px;display:block;}
+#more > .listitem{cursor:pointer;}
+
+/* ── 채팅·입력창 ── */
+html body .dmbar .file-btn{padding:0!important;}
+html body .dmbar .file-btn svg.toss-file-ic{width:21px;height:21px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+#dm .dmheader .calls{display:grid;place-items:center;width:42px;height:42px;margin-left:auto;border-radius:14px;background:#fff;border:1px solid #EDF0F3;color:var(--text);font-size:0;}
+#dm .dmheader .calls svg{display:block;}
+.reply-quote{border-radius:12px;}
+
+/* ── 공지·알림 ── */
+.nt-photo{flex:0 0 auto;margin-left:6px;padding:2px 6px;border-radius:6px;background:var(--blue-tint);color:var(--blue);font-size:10.5px;font-weight:700;line-height:1.4;}
+.notice-center-icon svg{width:20px;height:20px;display:block;color:#4E5968;}
+.notice-center-icon{background:var(--blue-tint);}
+.notice-detail-head span,.notice-center-title{font-weight:800;letter-spacing:-0.03em;}
+
+/* ── 식단 ── */
+.mealpic{display:grid;place-items:center;color:#E0982B;}
+.mealpic svg{width:38px;height:38px;display:block;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;}
+
+/* ── 일정 입력 폼 ── */
+.reminder-row{flex-wrap:wrap;row-gap:6px;}
+.reminder-row select{flex:0 0 auto;}
+.reminder-row > span{flex:1 1 100%;font-size:11px;line-height:1.45;color:var(--ter);}
+
+/* ── 시트 버튼 ── */
+.sheetbtn{display:flex;align-items:center;justify-content:center;gap:6px;}
+.schedule-period-row .schedule-period-label{font-weight:700;color:var(--sub);}
+
+/* ── 721px 이상(폴드 펼침) ── */
+@media(min-width:721px){
+  .dashboard-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+  .dashboard-grid .card{padding:20px;border-radius:24px;}
+  .dashboard-grid .cardhead{font-size:15.5px;}
+  .listitem{padding:18px 20px;}
+}
+@media(max-width:390px){
+  .card{padding:18px;}
+  .dashboard-family-card,.dashboard-location-card{padding:20px 16px 18px;}
+  .dashboard-grid .card{padding:16px 14px 15px;}
+  .listitem{padding:14px 14px;}
 }
 </style>
 <script id="chat-fit-v60-js">
