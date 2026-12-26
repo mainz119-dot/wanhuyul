@@ -10155,7 +10155,7 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
     reactionGestureBound.add(container);
     const cancel=()=>{if(reactionTimer){clearTimeout(reactionTimer);reactionTimer=null;}};
     container.addEventListener('pointerdown',e=>{
-      if(e.target.closest('.reaction-popover'))return;
+      if(e.target.closest('.reaction-popover')||e.target.closest('.chat-copy-btn'))return;
       const bubble=e.target.closest('.bubble');const row=e.target.closest('.bubble-row');if(!bubble||!row)return;
       const id=row.dataset.messageId;if(!id)return;
       cancel();reactionTimer=setTimeout(()=>{reactionTimer=null;showReactionPopover(type,id,bubble);},550);
@@ -10163,6 +10163,7 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
     ['pointerup','pointercancel','pointerleave','scroll'].forEach(ev=>container.addEventListener(ev,cancel,{passive:true}));
     let sx=0,sy=0;
     container.addEventListener('touchstart',e=>{
+      if(e.target.closest('.chat-copy-btn'))return;
       const touch=e.touches&&e.touches[0]; if(!touch)return;
       const bubble=e.target.closest('.bubble'); const row=e.target.closest('.bubble-row'); if(!bubble||!row)return;
       const id=row.dataset.messageId; if(!id)return;
@@ -10175,6 +10176,7 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
     },{passive:true});
     container.addEventListener('touchend',cancel,{passive:true});
     container.addEventListener('contextmenu',e=>{
+      if(e.target.closest('.chat-copy-btn'))return;
       const bubble=e.target.closest('.bubble');const row=e.target.closest('.bubble-row');if(!bubble||!row)return;
       const id=row.dataset.messageId;if(!id)return;
       e.preventDefault();showReactionPopover(type,id,bubble);
@@ -10725,6 +10727,79 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
     return `<span class="chat-read-mark">${count>0?'읽음 '+count:'읽음'}</span>`;
   }
 
+  /* v86: 말풍선 원탭 복사 — 냉장고(타이젠) 삼성 인터넷에서 길게 눌러 복사가 안 돼도
+     버튼 한 번으로 클립보드에 넣을 수 있게 한다. */
+  function chatCopyable(m){
+    const raw=m&&typeof m.content==='string'?m.content:'';
+    return !!raw.trim() && !raw.startsWith('[IMAGE]:');
+  }
+  function chatCopyButtonHtml(m){
+    if(!chatCopyable(m))return '';
+    return `<button type="button" class="chat-copy-btn" data-copy-id="${escapeHtml(String(m.id||''))}" onclick="copyChatMessage(this,event)" aria-label="메시지 복사"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2.5"/><path d="M5 15V6.5A2.5 2.5 0 0 1 7.5 4H15"/></svg><span class="chat-copy-label">복사</span></button>`;
+  }
+  function copyTextFallback(text){
+    let ta=null;
+    let ok=false;
+    try{
+      ta=document.createElement('textarea');
+      ta.value=text;
+      ta.setAttribute('readonly','');
+      ta.setAttribute('aria-hidden','true');
+      ta.style.cssText='position:fixed;top:0;left:0;width:1px;height:1px;margin:0;padding:0;border:0;outline:none;background:transparent;color:transparent;opacity:0;font-size:16px;';
+      document.body.appendChild(ta);
+      try{ta.focus();}catch(e){}
+      ta.select();
+      try{ta.setSelectionRange(0,text.length);}catch(e){}
+      try{ok=document.execCommand('copy');}catch(e){ok=false;}
+    }catch(e){ok=false;}
+    try{if(ta&&ta.parentNode)ta.parentNode.removeChild(ta);}catch(e){}
+    return ok;
+  }
+  function copyTextToClipboard(text){
+    if(navigator.clipboard && typeof navigator.clipboard.writeText==='function' && window.isSecureContext){
+      try{
+        return navigator.clipboard.writeText(text).then(
+          ()=>true,
+          ()=>copyTextFallback(text)
+        ).catch(()=>copyTextFallback(text));
+      }catch(e){
+        /* 동기 예외는 아래 폴백으로 */
+      }
+    }
+    return Promise.resolve(copyTextFallback(text));
+  }
+  function flashCopyButton(btn){
+    if(!btn)return;
+    const label=btn.querySelector?btn.querySelector('.chat-copy-label'):null;
+    btn.classList.add('copied');
+    if(label)label.textContent='복사됨';
+    try{clearTimeout(btn._copyFlashTimer);}catch(e){}
+    btn._copyFlashTimer=setTimeout(()=>{
+      btn.classList.remove('copied');
+      if(label)label.textContent='복사';
+    },1600);
+  }
+  window.copyChatMessage=function(btn,ev){
+    if(ev){try{ev.preventDefault();ev.stopPropagation();}catch(e){}}
+    if(!btn||!btn.closest)return;
+    const box=btn.closest('#groupMessages,#dmMessages');
+    const row=btn.closest('.bubble-row');
+    const id=(btn.dataset&&btn.dataset.copyId)||(row&&row.dataset&&row.dataset.messageId)||'';
+    if(!box||!id)return;
+    const list=box.id==='groupMessages'?groupChat:dmMessagesList;
+    const msg=(list||[]).find(x=>String(x.id)===String(id));
+    const raw=msg&&typeof msg.content==='string'?msg.content:'';
+    if(!raw.trim()||raw.startsWith('[IMAGE]:'))return;
+    copyTextToClipboard(raw).then(ok=>{
+      if(!ok){
+        if(typeof showToast==='function')showToast('복사에 실패했어요. 버튼을 한 번 더 눌러 주세요.');
+        return;
+      }
+      flashCopyButton(btn);
+      if(typeof showToast==='function')showToast('텍스트를 복사했어요.');
+    });
+  };
+
   function enhancedGroupRender(){
     const el=document.getElementById('groupMessages');if(!el)return;
     const near=el.scrollHeight<=el.clientHeight || el.scrollHeight-el.scrollTop-el.clientHeight<100;
@@ -10735,7 +10810,7 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
       const sep=day && day!==lastDate ? `<div class="chat-date-separator"><span>${escapeHtml(day)}</span></div>` : '';
       if(day)lastDate=day;
       return `${sep}<div class="bubble-row ${mine?'mine':'other'}" data-message-id="${escapeHtml(String(m.id||''))}">
-        <div class="bubble${mine?' me':''}">${mine?'':`<b style="display:block;font-size:11px;color:var(--sub);margin-bottom:3px">${getFamilyIcon(m.sender_name)} ${escapeHtml(m.sender_name)}</b>`}${typeof replyQuoteHtml==='function'?replyQuoteHtml(m):''}${formatMessageContent(m.content)}<div class="chat-meta">${timeLabel(m.created_at)} ${readHtml(m)}</div></div>
+        <div class="bubble${mine?' me':''}">${mine?'':`<b style="display:block;font-size:11px;color:var(--sub);margin-bottom:3px">${getFamilyIcon(m.sender_name)} ${escapeHtml(m.sender_name)}</b>`}${typeof replyQuoteHtml==='function'?replyQuoteHtml(m):''}${formatMessageContent(m.content)}<div class="chat-meta">${timeLabel(m.created_at)} ${readHtml(m)}${chatCopyButtonHtml(m)}</div></div>
         ${typeof reactionSummary==='function'?reactionSummary('group',m.id):''}
       </div>`;
     }).join(''):'<div class="empty-msg">가족들과 나눈 대화가 없습니다.</div>';
@@ -10754,7 +10829,7 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
       const sep=day && day!==lastDate ? `<div class="chat-date-separator"><span>${escapeHtml(day)}</span></div>` : '';
       if(day)lastDate=day;
       return `${sep}<div class="bubble-row ${mine?'mine':'other'}" data-message-id="${escapeHtml(String(m.id||''))}">
-        <div class="bubble${mine?' me':''}">${typeof replyQuoteHtml==='function'?replyQuoteHtml(m):''}${formatMessageContent(m.content)}<div class="chat-meta">${timeLabel(m.created_at)} ${mine&&m.is_read?'<span class="chat-read-mark">읽음</span>':''}</div></div>
+        <div class="bubble${mine?' me':''}">${typeof replyQuoteHtml==='function'?replyQuoteHtml(m):''}${formatMessageContent(m.content)}<div class="chat-meta">${timeLabel(m.created_at)} ${mine&&m.is_read?'<span class="chat-read-mark">읽음</span>':''}${chatCopyButtonHtml(m)}</div></div>
         ${typeof reactionSummary==='function'?reactionSummary('dm',m.id):''}
       </div>`;
     }).join(''):'<div class="empty-msg">대화 내용이 없습니다. 첫 메시지를 보내보세요!</div>';
@@ -10842,7 +10917,7 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
 
     el.addEventListener('pointerdown', e => {
       if(e.button !== 0 && e.pointerType !== 'touch') return;
-      if(e.target.closest('.reaction-popover')) return;
+      if(e.target.closest('.reaction-popover')||e.target.closest('.chat-copy-btn')) return;
       const bubble = e.target.closest('.bubble');
       const row = e.target.closest('.bubble-row');
       if(!bubble || !row) return;
@@ -10876,6 +10951,7 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
     });
 
     el.addEventListener('contextmenu', e => {
+      if(e.target.closest('.chat-copy-btn')) return;
       const bubble = e.target.closest('.bubble');
       const row = e.target.closest('.bubble-row');
       if(!bubble || !row || typeof window.showReactionPopover !== 'function') return;
@@ -11214,6 +11290,16 @@ button{cursor:pointer;}
 .chat .bubble-row.other .bubble{border-top-left-radius:5px;}
 .chat .bubble-row.mine .bubble,.chat .bubble.me{background:var(--blue);color:#fff;border:0;border-radius:18px;border-top-right-radius:5px;}
 .chat .bubble.me .chat-meta{color:rgba(255,255,255,.78);}
+/* v86: 말풍선 원탭 복사 버튼 (냉장고 삼성 인터넷에서 길게 눌러 복사가 안 되는 문제 대응) */
+.chat .bubble-row .bubble{-webkit-user-select:text;user-select:text;}
+.chat .chat-meta{display:flex;align-items:center;gap:5px;flex-wrap:wrap;}
+.chat .chat-copy-btn{-webkit-appearance:none;appearance:none;display:inline-flex;align-items:center;gap:3px;min-height:24px;margin:0;padding:3px 8px 3px 6px;border:1px solid #DDE3EA;border-radius:999px;background:#fff;color:#6B7684;font-size:10.5px;font-weight:700;line-height:1.1;letter-spacing:-0.02em;white-space:nowrap;box-shadow:none;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;-webkit-user-select:none;user-select:none;vertical-align:middle;}
+.chat .chat-copy-btn svg{width:12px;height:12px;display:block;flex:0 0 12px;}
+.chat .chat-copy-btn:active{background:#E8F3FF;border-color:#BFD9FF;color:#1B64DA;}
+.chat .bubble.me .chat-copy-btn{background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.42);color:#fff;}
+.chat .bubble.me .chat-copy-btn:active{background:rgba(255,255,255,.36);}
+.chat .chat-copy-btn.copied{background:#E8F3FF;border-color:#BFD9FF;color:#1B64DA;}
+.chat .bubble.me .chat-copy-btn.copied{background:#fff;border-color:#fff;color:#1B64DA;}
 .chat .bubble-chat{color:inherit;}
 .chat-meta{font-size:9.5px;color:var(--ter);opacity:1;margin-top:4px;}
 .chat-read-mark{font-weight:600;}
