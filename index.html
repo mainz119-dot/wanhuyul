@@ -11549,7 +11549,10 @@ html body .dmbar .file-btn svg.toss-file-ic{width:21px;height:21px;display:block
       if(window.scrollY)window.scrollTo(0,0);
       var reply=page.querySelector('.chat-reply-bar.show');
       var replyH=reply?reply.offsetHeight+6:0;
-      var bottomBound=kbdOpen?vvBottom():(nav?nav.getBoundingClientRect().top:vvBottom());
+      /* v86: 이모티콘/스티커 피커가 열려 있으면 피커 위쪽을 하단 경계로 삼는다 */
+      var emojiPanel=document.getElementById('chatEmojiPanel');
+      var emojiOpen=!!(emojiPanel&&emojiPanel.classList.contains('open'));
+      var bottomBound=emojiOpen?Math.min(vvBottom(),emojiPanel.getBoundingClientRect().top):(kbdOpen?vvBottom():(nav?nav.getBoundingClientRect().top:vvBottom()));
       var msgTop=msgs.getBoundingClientRect().top;
       var calc=function(top){return bottomBound-top-replyH-bar.offsetHeight-6-BELOW_GAP-8;};
       var raw=calc(msgTop);
@@ -11867,6 +11870,553 @@ html body .dmbar .file-btn svg.toss-file-ic{width:21px;height:21px;display:block
   /* 3) 첫 조회가 실패했거나 늦게 끝났을 때를 위한 안전망 */
   setTimeout(()=>{ try{ window.refreshGroupChat({force:true}); }catch(e){} },3500);
   setTimeout(()=>{ try{ window.refreshGroupChat({force:true}); }catch(e){} },9000);
+})();
+</script>
+<script id="chat-emoji-v86-data">
+window.__WH_EMOJI_DATA__={
+unicode:[
+{id:'recent',name:'최근',items:[]},
+{id:"face",name:"표정",items:"😀 😃 😄 😁 😆 😅 🤣 😂 🙂 🙃 😉 😊 😇 🥰 😍 🤩 😘 😗 ☺️ 😚 😙 🥲 😋 😛 😜 🤪 😝 🤑 🤗 🤭 🤫 🤔 🤐 🤨 😐 😑 😶 😏 😒 🙄 😬 🤥 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🤧 🥵 🥶 🥴 😵 🤯 🤠 🥳 🥸 😎 🤓 🧐 😕 😟 🙁 ☹️ 😮 😯 😲 😳 🥺 😦 😧 😨 😰 😥 😢 😭 😱 😖 😣 😞 😓 😩 😫 🥱 😤 😡 😠 🤬 😈 👿 💀 ☠️ 💩 🤡 👹 👺 👻 👽 👾 🤖 😺 😸 😹 😻 😼 😽 🙀 😿 😾 🙈 🙉 🙊 💯 💢 💥 💫 💦 💨 🕳️ 💬 👁️‍🗨️ 🗨️ 🗯️ 💭 💤"},
+{id:"people",name:"사람·손짓",items:"👋 🤚 🖐️ ✋ 🖖 👌 🤌 🤏 ✌️ 🤞 🤟 🤘 🤙 👈 👉 👆 🖕 👇 ☝️ 👍 👎 ✊ 👊 🤛 🤜 👏 🙌 👐 🤲 🤝 🙏 ✍️ 💅 🤳 💪 🦾 🦿 🦵 🦶 👂 🦻 👃 🧠 🫀 🫁 🦷 🦴 👀 👁️ 👅 👄 👶 🧒 👦 👧 🧑 👱 👨 🧔 👨‍🦰 👨‍🦱 👨‍🦳 👨‍🦲 👩 👩‍🦰 🧑‍🦰 👩‍🦱 🧑‍🦱 👩‍🦳 🧑‍🦳 👩‍🦲 🧑‍🦲 👱‍♀️ 👱‍♂️ 🧓 👴 👵 🙍 🙍‍♂️ 🙍‍♀️ 🙎 🙎‍♂️ 🙎‍♀️ 🙅 🙅‍♂️ 🙅‍♀️ 🙆 🙆‍♂️ 🙆‍♀️ 💁 💁‍♂️ 💁‍♀️ 🙋 🙋‍♂️ 🙋‍♀️ 🧏 🧏‍♂️ 🧏‍♀️ 🙇 🙇‍♂️ 🙇‍♀️ 🤦 🤦‍♂️ 🤦‍♀️ 🤷 🤷‍♂️ 🤷‍♀️ 🧑‍⚕️ 👨‍⚕️ 👩‍⚕️ 🧑‍🎓 👨‍🎓 👩‍🎓 🧑‍🏫 👨‍🏫 👩‍🏫 🧑‍⚖️ 👨‍⚖️ 👩‍⚖️ 🧑‍🌾 👨‍🌾 👩‍🌾 🧑‍🍳 👨‍🍳 👩‍🍳 🧑‍🔧 👨‍🔧 👩‍🔧 🧑‍🏭 👨‍🏭 👩‍🏭 🧑‍💼 👨‍💼 👩‍💼 🧑‍🔬 👨‍🔬 👩‍🔬 🧑‍💻 👨‍💻 👩‍💻 🧑‍🎤 👨‍🎤 👩‍🎤 🧑‍🎨 👨‍🎨 👩‍🎨 🧑‍✈️ 👨‍✈️ 👩‍✈️ 🧑‍🚀 👨‍🚀 👩‍🚀 🧑‍🚒 👨‍🚒 👩‍🚒 👮 👮‍♂️ 👮‍♀️ 🕵️ 🕵️‍♂️ 🕵️‍♀️ 💂 💂‍♂️ 💂‍♀️ 🥷 👷 👷‍♂️ 👷‍♀️ 🤴 👸 👳 👳‍♂️ 👳‍♀️ 👲 🧕 🤵 🤵‍♂️ 🤵‍♀️ 👰 👰‍♂️ 👰‍♀️ 🤰 🤱 👩‍🍼 👨‍🍼 🧑‍🍼 👼 🎅 🤶 🧑‍🎄 🦸 🦸‍♂️ 🦸‍♀️ 🦹 🦹‍♂️ 🦹‍♀️ 🧙 🧙‍♂️ 🧙‍♀️ 🧚 🧚‍♂️ 🧚‍♀️ 🧛 🧛‍♂️ 🧛‍♀️ 🧜 🧜‍♂️ 🧜‍♀️ 🧝 🧝‍♂️ 🧝‍♀️ 🧞 🧞‍♂️ 🧞‍♀️ 🧟 🧟‍♂️ 🧟‍♀️ 💆 💆‍♂️ 💆‍♀️ 💇 💇‍♂️ 💇‍♀️ 🚶 🚶‍♂️ 🚶‍♀️ 🧍 🧍‍♂️ 🧍‍♀️ 🧎 🧎‍♂️ 🧎‍♀️ 🧑‍🦯 👨‍🦯 👩‍🦯 🧑‍🦼 👨‍🦼 👩‍🦼 🧑‍🦽 👨‍🦽 👩‍🦽 🏃 🏃‍♂️ 🏃‍♀️ 💃 🕺 🕴️ 👯 👯‍♂️ 👯‍♀️ 🧖 🧖‍♂️ 🧖‍♀️ 🧗 🧗‍♂️ 🧗‍♀️ 🤺 🏇 ⛷️ 🏂 🏌️ 🏌️‍♂️ 🏌️‍♀️ 🏄 🏄‍♂️ 🏄‍♀️ 🚣 🚣‍♂️ 🚣‍♀️ 🏊 🏊‍♂️ 🏊‍♀️ ⛹️ ⛹️‍♂️ ⛹️‍♀️ 🏋️ 🏋️‍♂️ 🏋️‍♀️ 🚴 🚴‍♂️ 🚴‍♀️ 🚵 🚵‍♂️ 🚵‍♀️ 🤸 🤸‍♂️ 🤸‍♀️ 🤼 🤼‍♂️ 🤼‍♀️ 🤽 🤽‍♂️ 🤽‍♀️ 🤾 🤾‍♂️ 🤾‍♀️ 🤹 🤹‍♂️ 🤹‍♀️ 🧘 🧘‍♂️ 🧘‍♀️ 🛀 🛌 🗣️ 👤 👥 🫂 👪 👣"},
+{id:"love",name:"가족·사랑",items:"💌 💘 💝 💖 💗 💓 💞 💕 💟 ❣️ 💔 ❤️ 🧡 💛 💚 💙 💜 🤎 🖤 🤍 💋 🧑‍🤝‍🧑 👭 👫 👬 💏 👩‍❤️‍💋‍👨 👨‍❤️‍💋‍👨 👩‍❤️‍💋‍👩 💑 👩‍❤️‍👨 👨‍❤️‍👨 👩‍❤️‍👩 👨‍👩‍👦 👨‍👩‍👧 👨‍👩‍👧‍👦 👨‍👩‍👦‍👦 👨‍👩‍👧‍👧 👨‍👨‍👦 👨‍👨‍👧 👨‍👨‍👧‍👦 👨‍👨‍👦‍👦 👨‍👨‍👧‍👧 👩‍👩‍👦 👩‍👩‍👧 👩‍👩‍👧‍👦 👩‍👩‍👦‍👦 👩‍👩‍👧‍👧 👨‍👦 👨‍👦‍👦 👨‍👧 👨‍👧‍👦 👨‍👧‍👧 👩‍👦 👩‍👦‍👦 👩‍👧 👩‍👧‍👦 👩‍👧‍👧"},
+{id:"activity",name:"활동·축하",items:"🎃 🎄 🎆 🎇 🧨 ✨ 🎈 🎉 🎊 🎋 🎍 🎎 🎏 🎐 🎑 🧧 🎀 🎁 🎗️ 🎟️ 🎫 🎖️ 🏆 🏅 🥇 🥈 🥉 ⚽ ⚾ 🥎 🏀 🏐 🏈 🏉 🎾 🥏 🎳 🏏 🏑 🏒 🥍 🏓 🏸 🥊 🥋 🥅 ⛳ ⛸️ 🎣 🤿 🎽 🎿 🛷 🥌 🎯 🪀 🪁 🔫 🎱 🔮 🪄 🎮 🕹️ 🎰 🎲 🧩 🧸 🪅 🪆 ♠️ ♥️ ♦️ ♣️ ♟️ 🃏 🀄 🎴 🎭 🖼️ 🎨 🧵 🪡 🧶 🪢"},
+{id:"nature",name:"동물·자연",items:"🐵 🐒 🦍 🦧 🐶 🐕 🦮 🐕‍🦺 🐩 🐺 🦊 🦝 🐱 🐈 🐈‍⬛ 🦁 🐯 🐅 🐆 🐴 🐎 🦄 🦓 🦌 🦬 🐮 🐂 🐃 🐄 🐷 🐖 🐗 🐽 🐏 🐑 🐐 🐪 🐫 🦙 🦒 🐘 🦣 🦏 🦛 🐭 🐁 🐀 🐹 🐰 🐇 🐿️ 🦫 🦔 🦇 🐻 🐻‍❄️ 🐨 🐼 🦥 🦦 🦨 🦘 🦡 🐾 🦃 🐔 🐓 🐣 🐤 🐥 🐦 🐧 🕊️ 🦅 🦆 🦢 🦉 🦤 🪶 🦩 🦚 🦜 🐸 🐊 🐢 🦎 🐍 🐲 🐉 🦕 🦖 🐳 🐋 🐬 🦭 🐟 🐠 🐡 🦈 🐙 🐚 🐌 🦋 🐛 🐜 🐝 🪲 🐞 🦗 🪳 🕷️ 🕸️ 🦂 🦟 🪰 🪱 🦠 💐 🌸 💮 🏵️ 🌹 🥀 🌺 🌻 🌼 🌷 🌱 🪴 🌲 🌳 🌴 🌵 🌾 🌿 ☘️ 🍀 🍁 🍂 🍃 🍄"},
+{id:"food",name:"음식·음료",items:"🍇 🍈 🍉 🍊 🍋 🍌 🍍 🥭 🍎 🍏 🍐 🍑 🍒 🍓 🫐 🥝 🍅 🫒 🥥 🥑 🍆 🥔 🥕 🌽 🌶️ 🫑 🥒 🥬 🥦 🧄 🧅 🥜 🌰 🍞 🥐 🥖 🫓 🥨 🥯 🥞 🧇 🧀 🍖 🍗 🥩 🥓 🍔 🍟 🍕 🌭 🥪 🌮 🌯 🫔 🥙 🧆 🥚 🍳 🥘 🍲 🫕 🥣 🥗 🍿 🧈 🧂 🥫 🍱 🍘 🍙 🍚 🍛 🍜 🍝 🍠 🍢 🍣 🍤 🍥 🥮 🍡 🥟 🥠 🥡 🦀 🦞 🦐 🦑 🦪 🍦 🍧 🍨 🍩 🍪 🎂 🍰 🧁 🥧 🍫 🍬 🍭 🍮 🍯 🍼 🥛 ☕ 🫖 🍵 🍶 🍾 🍷 🍸 🍹 🍺 🍻 🥂 🥃 🥤 🧋 🧃 🧉 🧊 🥢 🍽️ 🍴 🥄 🔪 🏺"},
+{id:"travel",name:"여행·장소",items:"🌍 🌎 🌏 🌐 🗺️ 🗾 🧭 🏔️ ⛰️ 🌋 🗻 🏕️ 🏖️ 🏜️ 🏝️ 🏞️ 🏟️ 🏛️ 🏗️ 🧱 🪨 🪵 🛖 🏘️ 🏚️ 🏠 🏡 🏢 🏣 🏤 🏥 🏦 🏨 🏩 🏪 🏫 🏬 🏭 🏯 🏰 💒 🗼 🗽 ⛪ 🕌 🛕 🕍 ⛩️ 🕋 ⛲ ⛺ 🌁 🌃 🏙️ 🌄 🌅 🌆 🌇 🌉 ♨️ 🎠 🎡 🎢 💈 🎪 🚂 🚃 🚄 🚅 🚆 🚇 🚈 🚉 🚊 🚝 🚞 🚋 🚌 🚍 🚎 🚐 🚑 🚒 🚓 🚔 🚕 🚖 🚗 🚘 🚙 🛻 🚚 🚛 🚜 🏎️ 🏍️ 🛵 🦽 🦼 🛺 🚲 🛴 🛹 🛼 🚏 🛣️ 🛤️ 🛢️ ⛽ 🚨 🚥 🚦 🛑 🚧 ⚓ ⛵ 🛶 🚤 🛳️ ⛴️ 🛥️ 🚢 ✈️ 🛩️ 🛫 🛬 🪂 💺 🚁 🚟 🚠 🚡 🛰️ 🚀 🛸 🛎️ 🧳 ⌛ ⏳ ⌚ ⏰ ⏱️ ⏲️ 🕰️ 🕛 🕧 🕐 🕜 🕑 🕝 🕒 🕞 🕓 🕟 🕔 🕠 🕕 🕡 🕖 🕢 🕗 🕣 🕘 🕤 🕙 🕥 🕚 🕦 🌑 🌒 🌓 🌔 🌕 🌖 🌗 🌘 🌙 🌚 🌛 🌜 🌡️ ☀️ 🌝 🌞 🪐 ⭐ 🌟 🌠 🌌 ☁️ ⛅ ⛈️ 🌤️ 🌥️ 🌦️ 🌧️ 🌨️ 🌩️ 🌪️ 🌫️ 🌬️ 🌀 🌈 🌂 ☂️ ☔ ⛱️ ⚡ ❄️ ☃️ ⛄ ☄️ 🔥 💧 🌊"},
+{id:"object",name:"사물",items:"👓 🕶️ 🥽 🥼 🦺 👔 👕 👖 🧣 🧤 🧥 🧦 👗 👘 🥻 🩱 🩲 🩳 👙 👚 👛 👜 👝 🛍️ 🎒 🩴 👞 👟 🥾 🥿 👠 👡 🩰 👢 👑 👒 🎩 🎓 🧢 🪖 ⛑️ 📿 💄 💍 💎 🔇 🔈 🔉 🔊 📢 📣 📯 🔔 🔕 🎼 🎵 🎶 🎙️ 🎚️ 🎛️ 🎤 🎧 📻 🎷 🪗 🎸 🎹 🎺 🎻 🪕 🥁 🪘 📱 📲 ☎️ 📞 📟 📠 🔋 🔌 💻 🖥️ 🖨️ ⌨️ 🖱️ 🖲️ 💽 💾 💿 📀 🧮 🎥 🎞️ 📽️ 🎬 📺 📷 📸 📹 📼 🔍 🔎 🕯️ 💡 🔦 🏮 🪔 📔 📕 📖 📗 📘 📙 📚 📓 📒 📃 📜 📄 📰 🗞️ 📑 🔖 🏷️ 💰 🪙 💴 💵 💶 💷 💸 💳 🧾 💹 ✉️ 📧 📨 📩 📤 📥 📦 📫 📪 📬 📭 📮 🗳️ ✏️ ✒️ 🖋️ 🖊️ 🖌️ 🖍️ 📝 💼 📁 📂 🗂️ 📅 📆 🗒️ 🗓️ 📇 📈 📉 📊 📋 📌 📍 📎 🖇️ 📏 📐 ✂️ 🗃️ 🗄️ 🗑️ 🔒 🔓 🔏 🔐 🔑 🗝️ 🔨 🪓 ⛏️ ⚒️ 🛠️ 🗡️ ⚔️ 💣 🪃 🏹 🛡️ 🪚 🔧 🪛 🔩 ⚙️ 🗜️ ⚖️ 🦯 🔗 ⛓️ 🪝 🧰 🧲 🪜 ⚗️ 🧪 🧫 🧬 🔬 🔭 📡 💉 🩸 💊 🩹 🩺 🚪 🛗 🪞 🪟 🛏️ 🛋️ 🪑 🚽 🪠 🚿 🛁 🪤 🪒 🧴 🧷 🧹 🧺 🧻 🪣 🧼 🪥 🧽 🧯 🛒 🚬 ⚰️ 🪦 ⚱️ 🧿 🗿 🪧"},
+{id:"symbol",name:"기호",items:"🏧 🚮 🚰 ♿ 🚹 🚺 🚻 🚼 🚾 🛂 🛃 🛄 🛅 ⚠️ 🚸 ⛔ 🚫 🚳 🚭 🚯 🚱 🚷 📵 🔞 ☢️ ☣️ ⬆️ ↗️ ➡️ ↘️ ⬇️ ↙️ ⬅️ ↖️ ↕️ ↔️ ↩️ ↪️ ⤴️ ⤵️ 🔃 🔄 🔙 🔚 🔛 🔜 🔝 🛐 ⚛️ 🕉️ ✡️ ☸️ ☯️ ✝️ ☦️ ☪️ ☮️ 🕎 🔯 ♈ ♉ ♊ ♋ ♌ ♍ ♎ ♏ ♐ ♑ ♒ ♓ ⛎ 🔀 🔁 🔂 ▶️ ⏩ ⏭️ ⏯️ ◀️ ⏪ ⏮️ 🔼 ⏫ 🔽 ⏬ ⏸️ ⏹️ ⏺️ ⏏️ 🎦 🔅 🔆 📶 📳 📴 ♀️ ♂️ ⚧️ ✖️ ➕ ➖ ➗ ♾️ ‼️ ⁉️ ❓ ❔ ❕ ❗ 〰️ 💱 💲 ⚕️ ♻️ ⚜️ 🔱 📛 🔰 ⭕ ✅ ☑️ ✔️ ❌ ❎ ➰ ➿ 〽️ ✳️ ✴️ ❇️ ©️ ®️ ™️ 🔠 🔡 🔢 🔣 🔤 🅰️ 🆎 🅱️ 🆑 🆒 🆓 ℹ️ 🆔 Ⓜ️ 🆕 🆖 🅾️ 🆗 🅿️ 🆘 🆙 🆚 🈁 🈂️ 🈷️ 🈶 🈯 🉐 🈹 🈚 🈲 🉑 🈸 🈴 🈳 ㊗️ ㊙️ 🈺 🈵 🔴 🟠 🟡 🟢 🔵 🟣 🟤 ⚫ ⚪ 🟥 🟧 🟨 🟩 🟦 🟪 🟫 ⬛ ⬜ ◼️ ◻️ ◾ ◽ ▪️ ▫️ 🔶 🔷 🔸 🔹 🔺 🔻 💠 🔘 🔳 🔲"}
+],
+stickers:[
+{id:'recent',name:'최근',items:[]},
+{id:"smile",name:"표정",items:"1F600,1F603,1F604,1F601,1F606,1F605,1F923,1F602,1F642,1F643,1F609,1F60A,1F607,1F970,1F60D,1F929,1F618,1F617,263A,1F61A,1F619,1F972,1F60B,1F61B,1F61C,1F92A,1F61D,1F911,1F92D,1F92B,1F914,1F910,1F928,1F610,1F611,1F636,1F60F,1F612,1F644,1F62C,1F925,1F60C,1F614,1F62A,1F924,1F634,1F637,1F912,1F915,1F922,1F92E,1F927,1F975,1F976,1F974,1F635,1F92F,1F920,1F973,1F60E,1F913,1F9D0,1F615,1F61F,1F641,2639,1F62E,1F62F,1F632,1F633,1F97A,1F626,1F627,1F628,1F630,1F625,1F622,1F62D,1F631,1F616,1F623,1F61E,1F613,1F629,1F62B,1F971,1F624,1F621,1F620,1F92C,1F608,1F47F,1F480,1F4A9,1F921,1F479,1F47A,1F47B,1F47D,1F916,1F63A,1F638,1F639,1F63B,1F63C,1F63D,1F640,1F63F,1F63E,1F648,1F649,1F64A"},
+{id:"love",name:"가족·사랑",items:"1F46A,1F468-200D-1F469-200D-1F466,1F468-200D-1F469-200D-1F467,1F468-200D-1F469-200D-1F467-200D-1F466,1F468-200D-1F469-200D-1F466-200D-1F466,1F468-200D-1F469-200D-1F467-200D-1F467,1F468-200D-1F466,1F468-200D-1F466-200D-1F466,1F468-200D-1F467,1F468-200D-1F467-200D-1F466,1F468-200D-1F467-200D-1F467,1F469-200D-1F466,1F469-200D-1F466-200D-1F466,1F469-200D-1F467,1F469-200D-1F467-200D-1F466,1F469-200D-1F467-200D-1F467,1F46B,1F46C,1F46D,1F48F,1F491,1F469-200D-2764-FE0F-200D-1F468,1F468-200D-2764-FE0F-200D-1F468,1F469-200D-2764-FE0F-200D-1F469,1F48D,1F490,1F492,1F48C,1F498,1F49D,1F496,1F497,1F493,1F49E,1F495,1F49F,2763,2764,1F9E1,1F49B,1F49A,1F499,1F49C,1F90E,1F5A4,1F90D,1F494,1F476,1F9D2,1F466,1F467,1F9D1,1F468,1F469,1F9D3,1F474,1F475,1F917,1FAF6,1F48B,1F54A"},
+{id:"party",name:"인사·축하",items:"1F44B,1F91A,1F590,270B,1F596,1F44C,1F90C,1F90F,270C,1F91E,1F91F,1F918,1F919,1F448,1F449,1F446,1F447,261D,1F44D,1F44E,270A,1F44A,1F91B,1F91C,1F44F,1F64C,1F450,1F932,1F91D,1F64F,270D,1F4AA,1F9BE,1F389,1F38A,1F388,1F382,1F37E,1F942,1F381,1F3C6,1F947,1F948,1F949,1F396,1F451,1F31F,2728,2B50,1F4AF,1F525,1F393,1F380,1F387,1F386,1F370,1F3B5,1F3B6,1F4AB"},
+{id:"food",name:"음식·음료",items:"1F34F,1F34E,1F350,1F34A,1F34B,1F34C,1F349,1F347,1F353,1FAD0,1F348,1F352,1F351,1F96D,1F34D,1F965,1F95D,1F345,1F346,1F951,1F966,1F96C,1F952,1F336,1FAD1,1F33D,1F955,1FAD2,1F9C4,1F9C5,1F954,1F360,1F950,1F96F,1F35E,1F956,1F968,1F9C0,1F95A,1F373,1F9C8,1F95E,1F9C7,1F953,1F969,1F357,1F356,1F32D,1F354,1F35F,1F355,1F96A,1F32E,1F32F,1F959,1F9C6,1F958,1F372,1F963,1F957,1F37F,1F371,1F358,1F359,1F35A,1F35B,1F35C,1F35D,1F362,1F363,1F364,1F365,1F96E,1F361,1F95F,1F366,1F367,1F368,1F369,1F36A,1F9C1,1F967,1F36B,1F36C,1F36D,1F36E,1F36F,1F37C,1F95B,2615,1F375,1F9C3,1F964,1F9CB,1F376,1F377,1F378,1F379,1F37A,1F37B,1F943,1F37D,1F9C2"},
+{id:"animal",name:"동물·자연",items:"1F436,1F431,1F42D,1F439,1F430,1F98A,1F43B,1F43C,1F428,1F42F,1F981,1F42E,1F437,1F43D,1F438,1F435,1F412,1F414,1F427,1F426,1F424,1F423,1F425,1F986,1F985,1F989,1F987,1F43A,1F417,1F434,1F984,1F41D,1F41B,1F98B,1F40C,1F41E,1F41C,1FAB2,1F99F,1F997,1F577,1F578,1F982,1F422,1F40D,1F98E,1F996,1F995,1F419,1F991,1F990,1F99E,1F980,1F421,1F420,1F41F,1F42C,1F433,1F40B,1F988,1F40A,1F405,1F406,1F993,1F98D,1F9A7,1F418,1F99B,1F98F,1F42A,1F42B,1F992,1F998,1F403,1F402,1F404,1F40E,1F416,1F40F,1F411,1F999,1F410,1F98C,1F415,1F429,1F408,1F413,1F983,1F99A,1F99C,1F9A2,1F9A9,1F407,1F99D,1F9A6,1F401,1F400,1F43F,1F994,1F43E,1F409,1F432,1F335,1F384,1F332,1F333,1F334,1F331,1F33F,2618,1F340,1F343,1F342,1F341,1F344,1F33E,1F337,1F339,1F940,1F33A,1F33B,1F33C,1F338,1F31E,1F31D,1F31B,1F31C,1F31A,1F315,1F316,1F317,1F318,1F311,1F312,1F313,1F314,1F319,1F30E,1F30D,1F30F,1FA90,2604,26A1,1F308,2600,1F324,26C5,1F325,2601,1F326,1F327,26C8,1F329,1F328,2744,2603,26C4,1F32C,1F4A8,1F30A,1F4A7,1F4A6,2614,2602,1F32B"},
+{id:"daily",name:"일상·활동",items:"26BD,1F3C0,1F3C8,26BE,1F94E,1F3BE,1F3D0,1F3C9,1F94F,1F3B1,1F3D3,1F3F8,1F3D2,1F3D1,1F94D,1F3CF,1F945,26F3,1FA81,1F3F9,1F3A3,1F93F,1F94A,1F94B,1F3BD,1F6F9,1F6FC,1F6F7,26F8,1F94C,1F3BF,26F7,1F3C2,1FA82,1F3CB,1F93C,1F938,26F9,1F93A,1F93E,1F3CC,1F3C7,1F9D8,1F3C4,1F3CA,1F93D,1F6A3,1F9D7,1F6B5,1F6B4,1F3C5,1F3F5,1F397,1F3AB,1F39F,1F3AA,1F939,1F3AD,1F3A8,1F3AC,1F3A4,1F3A7,1F3BC,1F3B9,1F941,1F3B7,1F3BA,1F3B8,1FA95,1F3BB,1F3B2,265F,1F3AF,1F3B3,1F3AE,1F3B0,1F9E9,1F697,1F695,1F699,1F68C,1F68E,1F693,1F691,1F692,1F69A,1F69B,1F69C,1F6F5,1F3CD,1F6FA,1F6B2,1F6F4,1F682,1F684,1F685,1F688,1F687,1F68A,1F689,2708,1F680,1F681,1F6F6,26F5,1F6A4,1F6A2,2693,1F6A6,1F5FA,1F5FF,1F3F0,1F3EF,1F3A1,1F3A2,1F3A0,26F2,1F3D6,1F3D5,26FA,1F3E0,1F3E1,1F3E2,1F3EB,1F3E5,1F3E6,1F3EA,26EA,1F305,1F304,1F307,1F306,1F303,1F309"},
+{id:"symbol",name:"사물·기호",items:"1F4F1,1F4BB,2328,1F5A5,1F5A8,1F579,1F4BD,1F4BE,1F4BF,1F4C0,1F4F7,1F4F8,1F4F9,1F3A5,1F4DE,1F4DF,1F4E0,1F4FA,1F4FB,1F399,1F9ED,1F50B,1F50C,1F56F,1F4B0,1F4B5,1F4B4,1F4B6,1F4B7,1F4B3,1F48E,2696,1F9F0,1F527,1F528,26CF,1F529,2699,1F9F1,26D3,1F9F2,1F52A,1F6E1,1F52E,1F52D,1F52C,1F48A,1F489,1FA78,1F9EC,1F9A0,1F9EA,1F321,1F6BD,1F9F8,1F5BC,1F6CD,1F6D2,1F4E6,1F4EB,1F4EE,1F4DC,1F4C4,1F4D1,1F4CA,1F4C8,1F4C9,1F4C7,1F4CB,1F4C1,1F4C2,1F4DA,1F4D6,1F516,1F4CE,1F4D0,1F4CF,2702,270F,1F58A,1F58C,1F4DD,1F50D,1F512,1F513,1F514,1F4E3,1F4E2,1F4AC,1F4AD,2757,2753,203C,2049,2705,274C,2B55,26D4,1F6AB,267B,26A0,1F534,1F7E0,1F7E1,1F7E2,1F535,1F7E3,26AB,26AA,1F53A,1F53B,1F538,1F539,1F536,1F537,1F7E5,1F7E7,1F7E8,1F7E9,1F7E6,1F7EA,2B1B,2B1C,1F7EB,2795,2796,2797,2716,1F4B2,2122"}
+]
+};
+</script>
+<style id="chat-emoji-v86">
+/* ===== 완후율 v8.6: 채팅방 이모티콘 버튼 · 무료 이모지/대형 스티커 피커 ===== */
+/* 입력창(dmbar) 안 이모지 버튼 — 기존 .dmbar button(파란 전송 버튼) 스타일을 덮어쓴다 */
+html body .dmbar button.cemoji-btn{
+  flex:0 0 40px!important;width:40px!important;min-width:40px!important;height:40px!important;
+  padding:0!important;border:0!important;border-radius:14px!important;
+  background:var(--soft,#F7F8FA)!important;color:var(--sub,#6B7684)!important;
+  display:grid!important;place-items:center!important;line-height:0!important;
+  font-size:0!important;box-shadow:none!important;
+  -webkit-tap-highlight-color:transparent;touch-action:manipulation;
+}
+html body .dmbar button.cemoji-btn svg{width:22px;height:22px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;}
+html body .dmbar button.cemoji-btn.active{background:var(--blue-tint,#E8F3FF)!important;color:var(--blue,#3182F6)!important;}
+
+/* 피커 패널 (화면 아래에서 올라오는 시트). 열려 있는 동안에는 하단 메뉴바를 숨긴다 */
+#chatEmojiPanel{
+  position:fixed;left:50%;bottom:0;
+  width:100%;width:min(920px,100%);height:340px;height:min(46vh,340px);
+  transform:translateX(-50%) translateY(110%);
+  background:#fff;border-radius:22px 22px 0 0;border-top:1px solid var(--line,#E5E8EB);
+  box-shadow:0 -8px 28px rgba(25,31,40,.16);
+  z-index:100010;display:flex;flex-direction:column;box-sizing:border-box;
+  padding:0 0 6px 0;padding:0 0 max(6px,var(--sab,0px)) 0;
+  transition:transform .18s ease;visibility:hidden;
+  -webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+}
+@supports (height:1dvh){#chatEmojiPanel{height:min(46dvh,340px);}}
+#chatEmojiPanel.open{transform:translateX(-50%) translateY(0);visibility:visible;}
+html body.chat-emoji-open .nav{display:none!important;}
+
+#chatEmojiPanel .cep-top{display:flex;align-items:center;justify-content:space-between;flex:0 0 auto;padding:10px 12px 6px;}
+#chatEmojiPanel .cep-modes{display:flex;background:#F2F4F6;border-radius:12px;padding:3px;}
+#chatEmojiPanel .cep-mode{-webkit-appearance:none;appearance:none;border:0;background:transparent;color:#6B7684;font-size:12.5px;font-weight:700;padding:7px 16px;border-radius:10px;letter-spacing:-.02em;line-height:1.2;min-width:0;height:auto;white-space:nowrap;}
+#chatEmojiPanel .cep-mode.active{background:#fff;color:#3182F6;box-shadow:0 1px 3px rgba(25,31,40,.10);}
+#chatEmojiPanel .cep-close{-webkit-appearance:none;appearance:none;border:0;background:#F2F4F6;color:#6B7684;width:32px;height:32px;min-width:32px;border-radius:50%;font-size:13px;font-weight:700;display:grid;place-items:center;line-height:1;padding:0;}
+
+#chatEmojiPanel .cep-chips{display:flex;flex:0 0 auto;overflow-x:auto;overflow-y:hidden;white-space:nowrap;padding:2px 10px 8px;-webkit-overflow-scrolling:touch;scrollbar-width:none;}
+#chatEmojiPanel .cep-chips::-webkit-scrollbar{display:none;height:0;}
+#chatEmojiPanel .cep-chip{-webkit-appearance:none;appearance:none;flex:0 0 auto;display:inline-block;border:0;background:#F2F4F6;color:#4E5968;font-size:12px;font-weight:700;padding:7px 12px;border-radius:999px;margin-right:6px;letter-spacing:-.02em;line-height:1.2;height:auto;white-space:nowrap;}
+#chatEmojiPanel .cep-chip.active{background:#E8F3FF;color:#1B64DA;}
+
+#chatEmojiPanel .cep-grid{
+  flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;
+  padding:2px 10px 4px;display:grid;grid-template-columns:repeat(auto-fill,minmax(42px,1fr));
+  grid-auto-rows:min-content;gap:2px;align-content:start;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+}
+#chatEmojiPanel .cep-grid.stickers{grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:4px;}
+#chatEmojiPanel .cep-cell{
+  -webkit-appearance:none;appearance:none;border:0;background:transparent;padding:4px 0;border-radius:12px;
+  font-size:26px;line-height:1;height:44px;min-width:0;width:auto;display:flex;align-items:center;justify-content:center;
+  cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;-webkit-user-select:none;user-select:none;
+  font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Samsung Color Emoji",sans-serif;
+}
+#chatEmojiPanel .cep-cell:active{background:#E8F3FF;}
+#chatEmojiPanel .cep-grid.stickers .cep-cell{height:66px;padding:5px;}
+#chatEmojiPanel .cep-cell img{width:54px;height:54px;display:block;pointer-events:none;-webkit-user-drag:none;}
+#chatEmojiPanel .cep-empty{grid-column:1/-1;color:#8B95A1;font-size:12px;font-weight:600;text-align:center;padding:26px 8px;line-height:1.6;}
+#chatEmojiPanel .cep-credit{flex:0 0 auto;text-align:center;font-size:9.5px;color:#B0B8C1;padding:2px 0 0;letter-spacing:-.01em;}
+
+/* 대형 스티커 말풍선 (새 버전 클라이언트) — 구버전은 [IMAGE]: 형식을 그대로 사진으로 렌더링한다 */
+.chat .bubble.sticker-bubble{background:transparent!important;border:0!important;box-shadow:none!important;padding:2px 2px 0!important;}
+.chat .bubble-row.mine .bubble.sticker-bubble{background:transparent!important;}
+.chat .bubble .chat-sticker{width:132px;height:132px;max-width:100%;display:block;cursor:pointer;filter:drop-shadow(0 2px 4px rgba(25,31,40,.12));-webkit-user-drag:none;user-select:none;}
+@media(max-width:380px){.chat .bubble .chat-sticker{width:116px;height:116px;}}
+.chat .bubble.me.sticker-bubble .chat-meta{color:var(--ter,#8B95A1)!important;}
+.chat .bubble.sticker-bubble .reply-quote{max-width:132px;}
+</style>
+<script id="chat-emoji-v86-js">
+/* ===== 완후율 v8.6: 채팅방 이모티콘/스티커 피커 =====
+   - 유니코드 이모지: 카테고리별 대량 탑재 + 최근 사용 탭 → 누르면 입력창에 추가
+   - 대형 그래픽 스티커: OpenMoji(CC BY-SA 4.0) SVG 764종, 눌러서 바로 전송
+   - 스티커는 기존 이미지 메시지 형식 '[IMAGE]:<스티커 URL>' 로 저장해
+     구버전 APK/웹 클라이언트에서도 깨진 텍스트 없이 사진처럼 보인다. */
+(function(){
+  var DATA = window.__WH_EMOJI_DATA__ || {unicode:[], stickers:[]};
+  var STICKER_ORIGIN = 'https://mainz119-dot.github.io/wanhuyul/stickers/';
+  var RECENT_KEY = 'wanhuyulChatEmojiRecentV1';
+  var MAX_RECENT = 32;
+  var panel = null, grid = null, chips = null, modesEl = null, creditEl = null;
+  var state = {open:false, mode:'emoji', cat:{emoji:'face', sticker:'smile'}};
+  var recents = [];
+  var caret = {group:null, dm:null};
+  var IN_IDS = {groupInputBox:'group', dmInputBox:'dm'};
+
+  function loadRecents(){
+    try{
+      var raw = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]');
+      if(Array.isArray(raw)){
+        return raw.filter(function(x){ return x && (x.k==='u' || x.k==='s') && typeof x.v==='string'; }).slice(0, MAX_RECENT);
+      }
+    }catch(e){}
+    return [];
+  }
+  function saveRecents(){ try{ localStorage.setItem(RECENT_KEY, JSON.stringify(recents.slice(0, MAX_RECENT))); }catch(e){} }
+  function pushRecent(k, v){
+    recents = recents.filter(function(x){ return !(x.k===k && x.v===v); });
+    recents.unshift({k:k, v:v});
+    if(recents.length > MAX_RECENT) recents.length = MAX_RECENT;
+    saveRecents();
+  }
+  function countRecents(kind){
+    var n = 0;
+    for(var i=0;i<recents.length;i++) if(recents[i].k===kind) n++;
+    return n;
+  }
+
+  function activeType(){
+    var dm = document.getElementById('dm');
+    if(dm && dm.classList.contains('active')) return 'dm';
+    var ch = document.getElementById('chat');
+    if(ch && ch.classList.contains('active')) return 'group';
+    return null;
+  }
+  function inputFor(type){ return document.getElementById(type==='dm' ? 'dmInputBox' : 'groupInputBox'); }
+
+  function isStickerContent(c){
+    return typeof c==='string' && c.indexOf('[IMAGE]:')===0 && /\/stickers\/[A-Za-z0-9_\-]+\.svg(?:\?|$)/.test(c);
+  }
+  window.isWanhuyulStickerContent = isStickerContent;
+
+  function catsFor(mode){
+    return (mode==='sticker' ? DATA.stickers : DATA.unicode) || [];
+  }
+  function currentCatDef(){
+    var list = catsFor(state.mode);
+    var id = state.cat[state.mode];
+    for(var i=0;i<list.length;i++) if(list[i].id===id) return list[i];
+    return list[0] || {id:'face', name:'표정', items:''};
+  }
+
+  function buildPanel(){
+    panel = document.createElement('div');
+    panel.id = 'chatEmojiPanel';
+    panel.setAttribute('role','dialog');
+    panel.setAttribute('aria-label','이모티콘 선택');
+    panel.innerHTML =
+      '<div class="cep-top">'+
+        '<div class="cep-modes" role="tablist">'+
+          '<button type="button" class="cep-mode active" data-mode="emoji" role="tab">이모지</button>'+
+          '<button type="button" class="cep-mode" data-mode="sticker" role="tab">스티커</button>'+
+        '</div>'+
+        '<button type="button" class="cep-close" aria-label="이모티콘 닫기">✕</button>'+
+      '</div>'+
+      '<div class="cep-chips"></div>'+
+      '<div class="cep-grid"></div>'+
+      '<div class="cep-credit"></div>';
+    document.body.appendChild(panel);
+    chips = panel.querySelector('.cep-chips');
+    grid = panel.querySelector('.cep-grid');
+    modesEl = panel.querySelector('.cep-modes');
+    creditEl = panel.querySelector('.cep-credit');
+
+    modesEl.addEventListener('click', function(e){
+      var b = e.target.closest ? e.target.closest('.cep-mode') : null;
+      if(!b) return;
+      state.mode = b.getAttribute('data-mode');
+      if(state.mode==='sticker' && state.cat.sticker==='recent' && countRecents('s')===0) state.cat.sticker='smile';
+      if(state.mode==='emoji' && state.cat.emoji==='recent' && countRecents('u')===0) state.cat.emoji='face';
+      renderAll();
+    });
+    var closeBtn = panel.querySelector('.cep-close');
+    if(closeBtn) closeBtn.addEventListener('click', function(e){ e.preventDefault(); closePicker(); });
+
+    chips.addEventListener('click', function(e){
+      var b = e.target.closest ? e.target.closest('.cep-chip') : null;
+      if(!b) return;
+      state.cat[state.mode] = b.getAttribute('data-cat');
+      renderChips();
+      renderGrid();
+      grid.scrollTop = 0;
+    });
+
+    grid.addEventListener('click', function(e){
+      var b = e.target.closest ? e.target.closest('.cep-cell') : null;
+      if(!b) return;
+      var sticker = b.getAttribute('data-s');
+      if(sticker){ e.preventDefault(); pickSticker(sticker); return; }
+      var uni = b.getAttribute('data-u');
+      if(uni){ e.preventDefault(); pickUnicode(uni); }
+    });
+  }
+
+  function renderAll(){
+    if(!panel) return;
+    var btns = modesEl.querySelectorAll('.cep-mode');
+    for(var i=0;i<btns.length;i++){
+      btns[i].classList.toggle('active', btns[i].getAttribute('data-mode')===state.mode);
+    }
+    renderChips();
+    renderGrid();
+    creditEl.textContent = state.mode==='sticker'
+      ? 'OpenMoji 대형 스티커 · CC BY-SA 4.0 · 누르면 바로 전송'
+      : '누르면 입력창에 추가 · 「스티커」 탭은 누르면 바로 전송';
+  }
+
+  function renderChips(){
+    var list = catsFor(state.mode);
+    var cur = state.cat[state.mode];
+    var html = '';
+    for(var i=0;i<list.length;i++){
+      var c = list[i];
+      var label = c.id==='recent' ? '최근' : c.name;
+      html += '<button type="button" class="cep-chip'+(c.id===cur?' active':'')+'" data-cat="'+c.id+'">'+label+'</button>';
+    }
+    chips.innerHTML = html;
+    var act = chips.querySelector('.cep-chip.active');
+    if(act){
+      try{ chips.scrollLeft = Math.max(0, act.offsetLeft - 30); }catch(e){}
+    }
+  }
+
+  function stickerCell(id, idx){
+    return '<button type="button" class="cep-cell cep-sticker" data-s="'+id+'" aria-label="스티커 '+(idx+1)+'" title="눌러서 바로 보내기"><img src="./stickers/'+id+'.svg" alt="" loading="lazy" draggable="false"></button>';
+  }
+  function emojiCell(em){
+    return '<button type="button" class="cep-cell cep-emoji" data-u="'+em+'" aria-label="이모지 '+em+'">'+em+'</button>';
+  }
+
+  function renderGrid(){
+    var catDef = currentCatDef();
+    grid.className = 'cep-grid' + (state.mode==='sticker' ? ' stickers' : '');
+    if(state.mode==='sticker'){
+      var items;
+      if(catDef.id==='recent'){
+        items = recents.filter(function(x){ return x.k==='s'; }).map(function(x){ return x.v; });
+        if(!items.length){
+          grid.innerHTML = '<div class="cep-empty">최근에 보낸 스티커가 없어요.<br>「표정」 탭에서 마음에 드는 스티커를 눌러 보세요.</div>';
+          return;
+        }
+      }else{
+        items = String(catDef.items || '').split(',').filter(Boolean);
+      }
+      var h = '';
+      for(var i=0;i<items.length;i++) h += stickerCell(items[i], i);
+      grid.innerHTML = h;
+    }else{
+      var arr;
+      if(catDef.id==='recent'){
+        arr = recents.filter(function(x){ return x.k==='u'; }).map(function(x){ return x.v; });
+        if(!arr.length){
+          grid.innerHTML = '<div class="cep-empty">최근에 쓴 이모지가 없어요.<br>「표정」 탭에서 골라 보세요.</div>';
+          return;
+        }
+      }else{
+        arr = String(catDef.items || '').split(/\s+/).filter(Boolean);
+      }
+      var out = '';
+      for(var j=0;j<arr.length;j++) out += emojiCell(arr[j]);
+      grid.innerHTML = out;
+    }
+  }
+
+  function scheduleLayout(){
+    try{ window.dispatchEvent(new Event('resize')); }catch(e){}
+    var delays = [50, 180, 360, 600];
+    for(var i=0;i<delays.length;i++){
+      setTimeout(function(){ try{ window.dispatchEvent(new Event('resize')); }catch(e){} }, delays[i]);
+    }
+  }
+
+  function syncButtons(){
+    for(var id in IN_IDS){
+      var box = document.getElementById(id);
+      if(!box) continue;
+      var bar = box.closest ? box.closest('.dmbar') : null;
+      if(!bar) continue;
+      var btn = bar.querySelector('.cemoji-btn');
+      if(btn) btn.classList.toggle('active', state.open);
+    }
+  }
+
+  function openPicker(){
+    var type = activeType();
+    if(!type) return;
+    var box = inputFor(type);
+    if(box && document.activeElement===box){ try{ box.blur(); }catch(e){} }
+    if(state.cat.emoji==='recent' && countRecents('u')===0) state.cat.emoji='face';
+    if(state.cat.sticker==='recent' && countRecents('s')===0) state.cat.sticker='smile';
+    state.open = true;
+    if(panel){
+      panel.classList.add('open');
+      renderAll();
+    }
+    document.documentElement.classList.add('chat-emoji-open');
+    document.body.classList.add('chat-emoji-open');
+    syncButtons();
+    scheduleLayout();
+  }
+  function closePicker(){
+    if(!state.open) return;
+    state.open = false;
+    if(panel) panel.classList.remove('open');
+    document.documentElement.classList.remove('chat-emoji-open');
+    document.body.classList.remove('chat-emoji-open');
+    syncButtons();
+    scheduleLayout();
+  }
+  window.toggleChatEmojiPicker = function(){
+    if(state.open) closePicker(); else openPicker();
+  };
+  window.closeChatEmojiPicker = closePicker;
+
+  function pickUnicode(em){
+    var type = activeType() || 'group';
+    var box = inputFor(type);
+    if(!box) return;
+    var val = box.value || '';
+    var pos = caret[type];
+    if(typeof pos !== 'number' || pos < 0 || pos > val.length) pos = val.length;
+    box.value = val.slice(0, pos) + em + val.slice(pos);
+    caret[type] = pos + em.length;
+    pushRecent('u', em);
+    if(state.mode==='emoji' && state.cat.emoji==='recent') renderGrid();
+  }
+
+  function pickSticker(id){
+    var type = activeType();
+    if(!type) return;
+    pushRecent('s', id);
+    if(state.mode==='sticker' && state.cat.sticker==='recent') renderGrid();
+    sendSticker(type, STICKER_ORIGIN + id + '.svg');
+  }
+
+  function clearReplyAfterSend(type){
+    /* v19 답장 UI의 updateReplyBars는 전역이 아니라 window.cancelChatReply를 통해서만 갱신된다 */
+    if(window.chatReplyTarget && window.chatReplyTarget.type===type){
+      if(typeof window.cancelChatReply==='function') window.cancelChatReply(type);
+      else window.chatReplyTarget = null;
+    }
+  }
+
+  async function sendSticker(type, url){
+    var content = '[IMAGE]:' + url;
+    if(typeof currentUser==='undefined' || !currentUser) return;
+    var reply = (window.chatReplyTarget && window.chatReplyTarget.type===type) ? window.chatReplyTarget : null;
+    if(type==='group'){
+      var payload = {sender_name: currentUser, content: content};
+      if(reply){
+        payload.reply_to_id = String(reply.id);
+        payload.reply_to_sender = reply.sender || null;
+        payload.reply_to_content = reply.content || null;
+      }
+      try{
+        var res = await sb.from('family_messages').insert([payload]).select();
+        if(res.error){ alert('메시지 전송 실패: ' + res.error.message); return; }
+        var row = res.data && res.data[0];
+        if(row){
+          var exists = false;
+          for(var i=0;i<groupChat.length;i++) if(String(groupChat[i].id)===String(row.id)) exists = true;
+          if(!exists) groupChat.push(row);
+          clearReplyAfterSend(type);
+          renderGroup();
+          if(typeof scrollChatToBottom==='function') scrollChatToBottom('group');
+        }
+      }catch(e){
+        alert('메시지 전송 실패: ' + (e && e.message ? e.message : e));
+      }
+    }else{
+      if(typeof activePersonIndex==='undefined' || activePersonIndex===null) return;
+      var targetUser = family[activePersonIndex];
+      var dmPayload = {sender_name: currentUser, receiver_name: targetUser, content: content, is_read:false};
+      if(reply){
+        dmPayload.reply_to_id = String(reply.id);
+        dmPayload.reply_to_sender = reply.sender || null;
+        dmPayload.reply_to_content = reply.content || null;
+      }
+      try{
+        var resDm = await sb.from('direct_messages').insert([dmPayload]).select();
+        if(resDm.error){ alert('메시지 전송 실패: ' + resDm.error.message); return; }
+        var rowDm = resDm.data && resDm.data[0];
+        if(rowDm){
+          var existsDm = false;
+          for(var j=0;j<dmMessagesList.length;j++) if(String(dmMessagesList[j].id)===String(rowDm.id)) existsDm = true;
+          if(!existsDm) dmMessagesList.push(rowDm);
+          clearReplyAfterSend(type);
+          renderDm();
+          if(typeof scrollChatToBottom==='function') scrollChatToBottom('dm');
+        }
+      }catch(e2){
+        alert('메시지 전송 실패: ' + (e2 && e2.message ? e2.message : e2));
+      }
+    }
+  }
+
+  function decorate(rootId, list){
+    var root = document.getElementById(rootId);
+    if(!root) return;
+    var rows = root.querySelectorAll('.bubble-row');
+    for(var i=0;i<rows.length;i++){
+      var row = rows[i];
+      var bubble = row.querySelector('.bubble');
+      if(!bubble) continue;
+      var id = row.getAttribute('data-message-id');
+      var msg = null;
+      for(var j=(list ? list.length-1 : -1); j>=0; j--){
+        if(String(list[j].id)===String(id)){ msg = list[j]; break; }
+      }
+      if(msg && isStickerContent(msg.content)) bubble.classList.add('sticker-bubble');
+    }
+  }
+
+  function wrapRender(which){
+    var name = which==='group' ? 'renderGroup' : 'renderDm';
+    var orig = window[name];
+    if(typeof orig!=='function' || orig.__whStickerWrapped) return;
+    var wrapped = function(){
+      var r = orig.apply(this, arguments);
+      try{
+        decorate(which==='group' ? 'groupMessages' : 'dmMessages', which==='group' ? groupChat : dmMessagesList);
+      }catch(e){}
+      return r;
+    };
+    wrapped.__whStickerWrapped = true;
+    window[name] = wrapped;
+  }
+
+  function addButtons(){
+    var sels = ['#chat .dmbar', '#dm .dmbar'];
+    for(var i=0;i<sels.length;i++){
+      var bar = document.querySelector(sels[i]);
+      if(!bar || bar.querySelector('.cemoji-btn')) continue;
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cemoji-btn';
+      btn.setAttribute('aria-label','이모티콘 입력');
+      btn.setAttribute('title','이모티콘');
+      btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.4 14.1a4.4 4.4 0 0 0 7.2 0"/><circle cx="9" cy="9.8" r="1.05" fill="currentColor" stroke="none"/><circle cx="15" cy="9.8" r="1.05" fill="currentColor" stroke="none"/></svg>';
+      btn.addEventListener('click', function(ev){
+        ev.preventDefault(); ev.stopPropagation();
+        window.toggleChatEmojiPicker();
+      });
+      var input = bar.querySelector('input[type="text"]');
+      var sendBtn = bar.querySelector('button:not(.cemoji-btn)');
+      if(input) bar.insertBefore(btn, input);
+      else if(sendBtn) bar.insertBefore(btn, sendBtn);
+      else bar.appendChild(btn);
+    }
+  }
+
+  function bindInputs(){
+    for(var id in IN_IDS){
+      var t = document.getElementById(id);
+      if(!t) continue;
+      (function(t, type){
+        function remember(){
+          try{ if(typeof t.selectionStart==='number') caret[type] = t.selectionStart; }catch(e){}
+        }
+        ['click','keyup','select'].forEach(function(ev){ t.addEventListener(ev, remember); });
+        t.addEventListener('focusin', function(){
+          if(state.open) closePicker();
+          remember();
+        });
+        t.addEventListener('focusout', remember);
+      })(t, IN_IDS[id]);
+    }
+  }
+
+  function watchPages(){
+    ['chat','dm'].forEach(function(id){
+      var el = document.getElementById(id);
+      if(!el || !window.MutationObserver) return;
+      try{
+        new MutationObserver(function(){
+          if(state.open && !activeType()) closePicker();
+        }).observe(el, {attributes:true, attributeFilter:['class']});
+      }catch(e){}
+    });
+    try{
+      var origGoToPage = window.goToPage;
+      if(typeof origGoToPage==='function' && !origGoToPage.__whEmojiWrapped){
+        var wrappedGo = function(id){ if(state.open) closePicker(); return origGoToPage.apply(this, arguments); };
+        wrappedGo.__whEmojiWrapped = true;
+        window.goToPage = wrappedGo;
+      }
+    }catch(e){}
+  }
+
+  function overrideFormat(){
+    var origFormat = window.formatMessageContent;
+    if(typeof origFormat!=='function') return;
+    window.formatMessageContent = function(content){
+      if(isStickerContent(content)){
+        var url = String(content).slice(8).replace(/'/g,'%27').replace(/"/g,'%22');
+        return '<img src="'+url+'" class="chat-sticker" alt="스티커" loading="lazy" draggable="false" onclick="openChatImageLightbox(\''+url+'\')">';
+      }
+      return origFormat.call(this, content);
+    };
+  }
+
+  function watchRenderContainers(){
+    ['groupMessages','dmMessages'].forEach(function(id){
+      var el = document.getElementById(id);
+      if(!el || !window.MutationObserver) return;
+      try{
+        new MutationObserver(function(){
+          try{ decorate(id, id==='groupMessages' ? groupChat : dmMessagesList); }catch(e){}
+        }).observe(el, {childList:true, subtree:true});
+      }catch(e){}
+    });
+  }
+
+  function init(){
+    recents = loadRecents();
+    buildPanel();
+    addButtons();
+    bindInputs();
+    watchPages();
+    wrapRender('group');
+    wrapRender('dm');
+    overrideFormat();
+    watchRenderContainers();
+    syncButtons();
+  }
+
+  if(document.body && document.getElementById('groupMessages')){
+    init();
+  }else{
+    document.addEventListener('DOMContentLoaded', init, {once:true});
+  }
 })();
 </script>
 </body>
