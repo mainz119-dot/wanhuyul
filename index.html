@@ -2117,10 +2117,35 @@ const SUPABASE_KEY='sb_publishable_gDdHqSfhl28EboFlW-dORA_XJrYZVqN';
 
 const PHOTO_BUCKET='family-photos';
 
+/* 완후율 v8.9: 이 앱은 Supabase Auth를 쓰지 않는다.
+   예전에 WebView localStorage에 남은 Supabase 세션(JWT)이 있으면
+   supabase-js가 그 토큰을 Authorization 헤더에 실어 보내
+   PGRST301(JWT ...) 오류가 나므로, 클라이언트를 만들기 전에
+   sb-로 시작하고 -auth-token으로 끝나는 키를 모두 지운다. */
+try{
+  const staleAuthKeys=[];
+  for(let i=0;i<localStorage.length;i++){
+    const key=localStorage.key(i);
+    if(key&&key.indexOf('sb-')===0&&/-auth-token$/.test(key)){
+      staleAuthKeys.push(key);
+    }
+  }
+  staleAuthKeys.forEach(key=>localStorage.removeItem(key));
+}catch(e){
+  console.warn('이전 Supabase 세션 정리 실패:',e);
+}
+
 const sb=
   window.supabase.createClient(
     SUPABASE_URL,
-    SUPABASE_KEY
+    SUPABASE_KEY,
+    {
+      auth:{
+        persistSession:false,
+        autoRefreshToken:false,
+        detectSessionInUrl:false
+      }
+    }
   );
 
 

@@ -3009,10 +3009,10 @@ import re
 from pathlib import Path
 p = Path('android/app/build.gradle')
 s = p.read_text()
-s = re.sub(r'versionCode\s+\d+', 'versionCode 88', s, count=1)
-s = re.sub(r'versionName\s+"[^"]*"', 'versionName "8.8"', s, count=1)
+s = re.sub(r'versionCode\s+\d+', 'versionCode 89', s, count=1)
+s = re.sub(r'versionName\s+"[^"]*"', 'versionName "8.9"', s, count=1)
 p.write_text(s)
-print('[v88] version bumped:', [l.strip() for l in s.splitlines() if 'versionCode' in l or 'versionName' in l][:2])
+print('[v89] version bumped:', [l.strip() for l in s.splitlines() if 'versionCode' in l or 'versionName' in l][:2])
 PY
 KS=android/app/wanhuyul-release.keystore
 : > "$KS"
