@@ -10807,12 +10807,30 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
   window.chatCopyable=chatCopyable;
   window.copyTextToClipboard=copyTextToClipboard;
 
-  /* v90: 재생 중이거나 일시정지한 동영상이 있는 말풍선 영역은 다시 그리지 않는다(재생이 5초마다 끊기는 것 방지).
-     새 메시지가 와서 다시 그려야 할 때는 동영상이 멈춘 뒤(ended/pause)로 미뤄 둔다. */
+  /* v91: 가족톡·1:1 메시지 목록 렌더 지문(html 문자열) 비교 —
+     메시지·반응·읽음 상태가 직전 렌더와 같으면 innerHTML 을 다시 쓰지 않는다.
+     v87 반응 동기화(0.7초), v67 자동 새로고침(5초), 읽음 동기화(5초), Realtime 콜백이
+     같은 데이터로 renderGroup()/renderDm() 을 반복 호출해도 <video> 노드가 파괴·재생성되지 않아
+     말풍선 동영상이 1~2초마다 깜빡이지 않는다. */
+  function updateGroupChatPreview(list){
+    const previewElem=document.getElementById('chatPreview');
+    if(!previewElem)return;
+    const last=(list&&list.length)?list[list.length-1]:null;
+    if(last){
+      const isMe=last.sender_name===currentUser;
+      const text=(typeof chatMessagePreview==='function')?chatMessagePreview(last.content):last.content;
+      previewElem.textContent=(isMe?'나: ':`${last.sender_name}: `)+text;
+    }else{
+      previewElem.textContent='새로운 첫 메시지를 남겨보세요!';
+    }
+  }
+
+  /* v91: 실제로 재생 중(!paused && !ended)인 동영상만 다시 그리기를 미룬다.
+     일시정지해 둔 동영상(재생 전 포함)은 새 메시지가 오면 정상적으로 다시 그린다. */
   function hasActiveChatVideo(el){
     try{
       const vids=el.querySelectorAll('video.chat-video');
-      for(let i=0;i<vids.length;i++){ const v=vids[i]; if(!v.paused || (v.currentTime>0 && !v.ended)) return true; }
+      for(let i=0;i<vids.length;i++){ const v=vids[i]; if(!v.paused && !v.ended) return true; }
     }catch(e){}
     return false;
   }
@@ -10821,7 +10839,7 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
       const vids=el.querySelectorAll('video.chat-video');
       for(let i=0;i<vids.length;i++){
         const v=vids[i]; if(v.__whDeferred) continue;
-        if(!v.paused || (v.currentTime>0 && !v.ended)){
+        if(!v.paused && !v.ended){
           v.__whDeferred=true;
           const run=()=>{ v.__whDeferred=false; setTimeout(()=>{ if(!hasActiveChatVideo(el)){ try{rerender();}catch(e){} } },0); };
           v.addEventListener('ended',run,{once:true});
@@ -10833,10 +10851,8 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
 
   function enhancedGroupRender(){
     const el=document.getElementById('groupMessages');if(!el)return;
-    if(hasActiveChatVideo(el)){ deferVideoRender(el, enhancedGroupRender); return; }
-    const near=el.scrollHeight<=el.clientHeight || el.scrollHeight-el.scrollTop-el.clientHeight<100;
     let lastDate='';
-    el.innerHTML=groupChat.length ? groupChat.map(m=>{
+    const html=groupChat.length ? groupChat.map(m=>{
       const mine=m.sender_name===currentUser;
       const day=dateLabel(m.created_at);
       const sep=day && day!==lastDate ? `<div class="chat-date-separator"><span>${escapeHtml(day)}</span></div>` : '';
@@ -10846,6 +10862,14 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
         ${typeof reactionSummary==='function'?reactionSummary('group',m.id):''}
       </div>`;
     }).join(''):'<div class="empty-msg">가족들과 나눈 대화가 없습니다.</div>';
+    updateGroupChatPreview(groupChat);
+    /* v91: 직전 렌더와 같으면 DOM 유지(<video> 포함) */
+    if(el.__whGroupHtml===html && el.firstChild){ updateChatTabBadge(); return; }
+    /* v91: 새 내용이 있는데 동영상이 재생 중이면 멈춘 뒤로 미룬다 */
+    if(hasActiveChatVideo(el)){ deferVideoRender(el, enhancedGroupRender); return; }
+    const near=el.scrollHeight<=el.clientHeight || el.scrollHeight-el.scrollTop-el.clientHeight<100;
+    el.__whGroupHtml=html;
+    el.innerHTML=html;
     updateChatTabBadge();
     if(near)requestAnimationFrame(()=>{el.scrollTop=el.scrollHeight;});
     if(typeof bindReactionGestures==='function')bindReactionGestures(el,'group');
@@ -10853,10 +10877,8 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
 
   function enhancedDmRender(){
     const el=document.getElementById('dmMessages');if(!el)return;
-    if(hasActiveChatVideo(el)){ deferVideoRender(el, enhancedDmRender); return; }
-    const near=el.scrollHeight<=el.clientHeight || el.scrollHeight-el.scrollTop-el.clientHeight<100;
     let lastDate='';
-    el.innerHTML=dmMessagesList.length ? dmMessagesList.map(m=>{
+    const html=dmMessagesList.length ? dmMessagesList.map(m=>{
       const mine=m.sender_name===currentUser;
       const day=dateLabel(m.created_at);
       const sep=day && day!==lastDate ? `<div class="chat-date-separator"><span>${escapeHtml(day)}</span></div>` : '';
@@ -10866,6 +10888,12 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
         ${typeof reactionSummary==='function'?reactionSummary('dm',m.id):''}
       </div>`;
     }).join(''):'<div class="empty-msg">대화 내용이 없습니다. 첫 메시지를 보내보세요!</div>';
+    /* v91: 직전 렌더와 같으면 DOM 유지(<video> 포함) */
+    if(el.__whDmHtml===html && el.firstChild) return;
+    if(hasActiveChatVideo(el)){ deferVideoRender(el, enhancedDmRender); return; }
+    const near=el.scrollHeight<=el.clientHeight || el.scrollHeight-el.scrollTop-el.clientHeight<100;
+    el.__whDmHtml=html;
+    el.innerHTML=html;
     if(near)requestAnimationFrame(()=>{el.scrollTop=el.scrollHeight;});
     if(typeof bindReactionGestures==='function')bindReactionGestures(el,'dm');
   }
@@ -11829,6 +11857,13 @@ html body .dmbar .file-btn svg.toss-file-ic{width:21px;height:21px;display:block
     return last ? String(last.id) : '';
   }
 
+  /* v91: 메시지 목록이 실질적으로 바뀌었는지 비교하는 키 */
+  function groupMsgKey(list){
+    try{
+      return (list||[]).map(m=>[m.id,m.sender_name,m.content,m.created_at,m.reply_to_id||'',m.reply_to_sender||'',m.reply_to_content||''].join('\u0001')).join('\u0002');
+    }catch(e){ return ''; }
+  }
+
   async function loadLatestGroupMessages(){
     const {data,error}=await sb
       .from('family_messages')
@@ -11844,6 +11879,7 @@ html body .dmbar .file-btn svg.toss-file-ic{width:21px;height:21px;display:block
 
     const beforeLastId=lastIdOf(groupChat);
     const beforeCount=groupChat.length;
+    const beforeKey=groupMsgKey(groupChat);
 
     let next;
     try{
@@ -11857,7 +11893,8 @@ html body .dmbar .file-btn svg.toss-file-ic{width:21px;height:21px;display:block
     if(!canRun()) return false;
 
     const changed=(lastIdOf(next)!==beforeLastId) || (next.length!==beforeCount);
-    groupChat=next;
+    /* v91: 메시지가 하나도 바뀌지 않았으면 기존 groupChat 배열/객체를 그대로 둔다 */
+    if(groupMsgKey(next)!==beforeKey) groupChat=next;
 
     /* 반응(v36)·읽음 표시(v62)는 기존 함수를 그대로 쓴다. 채팅 탭이 열려 있을 때만 조회한다. */
     if(chatPageActive()){
@@ -12528,16 +12565,21 @@ html body.chat-emoji-open .nav{display:none!important;}
 </script>
 
 <style>
-/* ===== 완후율 v9.0: 채팅 동영상 말풍선·정리 안내·압축 진행 표시 ===== */
+/* ===== 완후율 v9.1: 채팅 동영상 말풍선·정리 안내·압축 진행 표시 ===== */
+/* v9.1: 메타데이터를 읽기 전(기본 300x150)과 읽은 뒤(영상 비율)에 <video> 상자가
+   크게 바뀌며 찌그러져 보이던 문제를 막는다. 폭 240px·4:3 상자로 고정하고 영상은
+   object-fit:contain 으로 상자 안에 비율을 지켜 담는다(세로 영상은 좌우 여백). */
 .chat .bubble .chat-video{
   display:block;
+  width:240px;
   max-width:100%;
-  max-height:240px;
-  width:auto;
   height:auto;
+  aspect-ratio:4/3;
+  max-height:240px;
+  min-height:135px;
   border-radius:12px;
   margin-top:4px;
-  background:#000;
+  background:#111;
   cursor:pointer;
   object-fit:contain;
 }
@@ -12574,6 +12616,7 @@ html body.chat-emoji-open .nav{display:none!important;}
   window.WH_STORAGE_PRUNE_TRIGGER=STORAGE_PRUNE_TRIGGER;
   window.WH_STORAGE_PRUNE_TARGET=STORAGE_PRUNE_TARGET;
 
+  /* v91: (위 v90 스크립트) — 동영상 깜빡임은 v91 렌더 지문 비교 + .chat-video 고정 비율 상자로 수정 */
   /* 채팅 첨부 input onchange: 파일을 먼저 붙잡은 뒤 input을 비워 같은 파일을 다시 골라도 동작하게 한다 */
   window.onChatFilePicked=function(input,type){
     var file=input&&input.files&&input.files[0];
