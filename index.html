@@ -1145,15 +1145,15 @@ html body .toast{top:calc(var(--sat) + 12px)}
 
       <label
         class="file-btn"
-        title="사진 공유">
+        title="사진·동영상 공유">
 
         <svg class="toss-file-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><circle cx="8.6" cy="9.8" r="1.6"/><path d="m21 15.5-4.6-4.4a1.6 1.6 0 0 0-2.3 0L6.5 18"/></svg>
 
         <input
           type="file"
-          accept="image/*"
+          accept="image/*,video/*"
           style="display:none"
-          onchange="uploadChatPhoto(this.files[0], 'group')">
+          onchange="onChatFilePicked(this, 'group')">
 
       </label>
 
@@ -1693,15 +1693,15 @@ html body .toast{top:calc(var(--sat) + 12px)}
 
       <label
         class="file-btn"
-        title="사진 공유">
+        title="사진·동영상 공유">
 
         <svg class="toss-file-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><circle cx="8.6" cy="9.8" r="1.6"/><path d="m21 15.5-4.6-4.4a1.6 1.6 0 0 0-2.3 0L6.5 18"/></svg>
 
         <input
           type="file"
-          accept="image/*"
+          accept="image/*,video/*"
           style="display:none"
-          onchange="uploadChatPhoto(this.files[0], 'dm')">
+          onchange="onChatFilePicked(this, 'dm')">
 
       </label>
 
@@ -2705,7 +2705,7 @@ function syncExistingGroupNotifications(){
   const lastRead=localStorage.getItem(GROUP_LAST_READ_KEY)||'1970-01-01T00:00:00.000Z';
   const existing=new Set(getHomeNotifications().filter(n=>n.type==='group'&&n.messageId).map(n=>String(n.messageId)));
   groupChat.filter(m=>m.sender_name!==currentUser && m.created_at>lastRead && !existing.has(String(m.id))).slice(-20).forEach(m=>{
-    const body=(m.content||'').startsWith('[IMAGE]:')?'사진을 보냈습니다.':(m.content||'');
+    const body=chatMessageSummary(m.content);
     addHomeNotification('group',`${m.sender_name}님의 가족톡`,body,{messageId:m.id});
   });
   updateHomeNotificationBadge();
@@ -3741,7 +3741,46 @@ function goHome(){
 
 
 
+/* v90: 채팅 내용을 알림·미리보기용 한 줄 문구로 */
+function chatMessageSummary(content){
+  const c=String(content||'');
+  if(c.startsWith('[VIDEO]:')) return '동영상을 보냈습니다.';
+  if(c.startsWith('[IMAGE]:')) return '사진을 보냈습니다.';
+  return c;
+}
+function chatMessagePreview(content){
+  const c=String(content||'');
+  if(c.startsWith('[VIDEO]:')) return '동영상';
+  if(c.startsWith('[IMAGE]:')) return '사진';
+  return c;
+}
 function formatMessageContent(content) {
+
+  if(
+    content.startsWith(
+      '[VIDEO]:'
+    )
+  ){
+
+    const videoUrl =
+      String(content).replace('[VIDEO]:','').replace(/"/g,'%22').replace(/'/g,'%27');
+
+
+    return `
+      <video
+        class="chat-video"
+        src="${videoUrl}"
+        controls
+        playsinline
+        webkit-playsinline
+        x5-playsinline
+        preload="metadata"
+        onerror="handleChatVideoError(this)"
+        aria-label="전송된 동영상">
+      </video>
+    `;
+
+  }
 
   if(
     content.startsWith(
@@ -3810,126 +3849,40 @@ function openChatImageLightbox(url) {
 
 
 
+/* v90: 사진 + 동영상 지원 */
+const CHAT_VIDEO_EXTS=['mp4','m4v','mov','qt','webm','mkv','3gp','avi'];
+function isChatVideoFile(file){
+  const t=String((file&&file.type)||'');
+  if(t.startsWith('video/')) return true;
+  const e=(String((file&&file.name)||'').match(/\.([A-Za-z0-9]+)$/)||[])[1];
+  return CHAT_VIDEO_EXTS.indexOf(String(e||'').toLowerCase())>=0;
+}
 function safeStorageName(file,prefix){
   const orig=String((file&&file.name)||'');
   let ext=(orig.match(/\.([A-Za-z0-9]{1,5})$/)||[])[1];
+  const t=String((file&&file.type)||'');
   if(!ext){
-    const t=String((file&&file.type)||'');
-    ext=t.startsWith('image/')?t.slice(6).replace('jpeg','jpg').replace(/[^a-z0-9]/gi,'').slice(0,5):'';
-    if(!ext) ext='jpg';
+    if(t.startsWith('image/')) ext=t.slice(6).replace('jpeg','jpg').replace(/[^a-z0-9]/gi,'').slice(0,5);
+    else if(t.startsWith('video/')) ext=t.slice(6).replace('quicktime','mov').replace('x-matroska','mkv').replace('x-msvideo','avi').replace('3gpp','3gp').replace(/[^a-z0-9]/gi,'').slice(0,5);
   }
+  if(!ext) ext=t.startsWith('video/')?'mp4':'jpg';
   return `${prefix}${Date.now()}_${Math.random().toString(36).slice(2,8)}.${ext.toLowerCase()}`;
 }
 function safeContentType(file){
   const t=String((file&&file.type)||'');
   if(t.startsWith('image/')) return t;
+  if(t.startsWith('video/') && t.indexOf(';')<0) return t;
   const e=(String((file&&file.name)||'').match(/\.([A-Za-z0-9]+)$/)||[])[1];
-  const map={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',heic:'image/heic',heif:'image/heif'};
+  const map={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp',heic:'image/heic',heif:'image/heif',
+    mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',qt:'video/quicktime',webm:'video/webm',mkv:'video/x-matroska',avi:'video/x-msvideo','3gp':'video/3gpp'};
   return map[String(e||'').toLowerCase()]||'image/jpeg';
 }
 async function uploadChatPhoto(
   file,
   type
 ){
-
-  if(!file)
-    return;
-
-
-  const path =
-    safeStorageName(file,'chat_');
-
-
-  const { error } =
-    await sb
-      .storage
-      .from(PHOTO_BUCKET)
-      .upload(
-        path,
-        file
-      );
-
-
-  if(error){
-
-    alert(
-      '사진 업로드 실패: ' +
-      error.message
-    );
-
-    return;
-
-  }
-
-
-  const imgUrl =
-    sb
-      .storage
-      .from(PHOTO_BUCKET)
-      .getPublicUrl(path)
-      .data
-      .publicUrl;
-
-
-  const formattedContent =
-    `[IMAGE]:${imgUrl}`;
-
-
-  if(type === 'group'){
-
-    await sb
-      .from('family_messages')
-      .insert([
-        {
-          sender_name:
-            currentUser,
-
-          content:
-            formattedContent,
-          reply_to_id: window.chatReplyTarget?.type==='group' ? String(window.chatReplyTarget.id) : null,
-          reply_to_sender: window.chatReplyTarget?.sender || null,
-          reply_to_content: window.chatReplyTarget?.content || null
-        }
-      ]);
-
-  }
-
-
-  else if(
-    type === 'dm' &&
-    activePersonIndex !== null
-  ){
-
-    const targetUser =
-      family[
-        activePersonIndex
-      ];
-
-
-    await sb
-      .from('direct_messages')
-      .insert([
-        {
-          sender_name:
-            currentUser,
-
-          receiver_name:
-            targetUser,
-
-          content:
-            formattedContent,
-
-          reply_to_id: window.chatReplyTarget?.type==='dm' ? String(window.chatReplyTarget.id) : null,
-          reply_to_sender: window.chatReplyTarget?.sender || null,
-          reply_to_content: window.chatReplyTarget?.content || null,
-
-          is_read:
-            false
-        }
-      ]);
-
-  }
-
+  /* v90: 원본 정의는 없앴다. 실제 구현은 아래 v24 스크립트의 window.__uploadChatMedia 하나뿐이다(사진·동영상 공용). */
+  if(typeof window.__uploadChatMedia==='function') return window.__uploadChatMedia(file,type);
 }
 
 
@@ -4310,14 +4263,7 @@ function initDmRealtime(){
             renderFamily();
 
 
-            const displayMsg =
-              msg.content.startsWith(
-                '[IMAGE]:'
-              )
-
-                ? '사진을 보냈습니다.'
-
-                : msg.content;
+            const displayMsg = chatMessageSummary(msg.content);
 
 
             showToast(
@@ -5132,14 +5078,7 @@ async function initGroupChat(){
                 .contains('active')
             ){
 
-              const displayMsg =
-                payload.new.content.startsWith(
-                  '[IMAGE]:'
-                )
-
-                  ? '사진을 보냈습니다.'
-
-                  : payload.new.content;
+              const displayMsg = chatMessageSummary(payload.new.content);
 
 
               showToast(
@@ -5247,14 +5186,7 @@ function renderGroup(){
         currentUser;
 
 
-      const text =
-        last.content.startsWith(
-          '[IMAGE]:'
-        )
-
-          ? '사진'
-
-          : last.content;
+      const text = chatMessagePreview(last.content);
 
 
       previewElem.textContent =
@@ -9969,7 +9901,7 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
   }
   function replyText(content){
     if(!content)return '';
-    return content.startsWith('[IMAGE]:')?'사진':String(content);
+    return chatMessagePreview(content);
   }
   function replyQuoteHtml(m){
     if(!m?.reply_to_id)return '';
@@ -9977,6 +9909,8 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
     const text=replyText(m.reply_to_content);
     return `<div class="reply-quote" data-reply-target="${escapeHtml(String(m.reply_to_id))}" onclick="jumpToChatMessage(event,'${escapeHtml(String(m.reply_to_id))}')"><b>↩️ ${escapeHtml(sender)}</b><div class="reply-quote-text">${escapeHtml(text)}</div></div>`;
   }
+  /* v90: v36 향상된 렌더가 말풍선 안 답장 인용을 그릴 수 있도록 전역으로 노출 */
+  window.replyQuoteHtml=replyQuoteHtml;
   function updateReplyBars(){
     ['group','dm'].forEach(type=>{
       const bar=document.getElementById(type==='group'?'groupReplyBar':'dmReplyBar');
@@ -10123,7 +10057,7 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
     const msg=getReplyMessage(type,id);
     const raw=msg&&typeof msg.content==='string'?msg.content:'';
     closeReactionPopover();
-    if(!raw.trim()||raw.startsWith('[IMAGE]:'))return;
+    if(!raw.trim()||raw.startsWith('[IMAGE]:')||raw.startsWith('[VIDEO]:'))return;
     const finish=ok=>{
       if(typeof showToast==='function')showToast(ok?'텍스트를 복사했어요.':'복사에 실패했어요. 다시 한 번 시도해 주세요.');
     };
@@ -10157,8 +10091,18 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
     /* Galaxy Browser에서 fixed 팝업이 0,0으로 남는 경우를 피하기 위해
        실제 메시지 좌표를 즉시 계산하고, 렌더링 후에도 한 번 더 보정합니다. */
     const place=()=>{
-      const r=bubble.getBoundingClientRect();
-      if(!r || (!r.width && !r.height))return;
+      /* v90: 꾹 누르는 동안 자동 새로고침으로 말풍선이 다시 그려지면 예전 bubble은 화면에서 떨어진 상태가 된다.
+         그때는 같은 메시지 id의 현재 말풍선을 다시 찾아 위치를 잡고, 그래도 없으면 화면 아래쪽 가운데에 띄운다. */
+      let target=bubble;
+      try{
+        if(!target||!target.isConnected||!target.getBoundingClientRect().width){
+          const root=document.getElementById(type==='group'?'groupMessages':'dmMessages');
+          const row=root&&root.querySelector('.bubble-row[data-message-id="'+CSS.escape(String(id))+'"]');
+          const cur=row&&row.querySelector('.bubble');
+          if(cur) target=cur;
+        }
+      }catch(e){}
+      const r=target?target.getBoundingClientRect():null;
       const pw=p.getBoundingClientRect().width || p.offsetWidth || 280;
       const ph=p.getBoundingClientRect().height || p.offsetHeight || 52;
       const vv=window.visualViewport;
@@ -10167,13 +10111,19 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
       const vox=vv?.offsetLeft || 0;
       const voy=vv?.offsetTop || 0;
       const margin=8;
-      let left=r.left+r.width/2-pw/2;
-      left=Math.max(margin,Math.min(left,vw-pw-margin));
-      let top=r.top-ph-10;
-      if(top<margin)top=r.bottom+10;
-      const nav=document.querySelector('.nav');
-      const navTop=nav?.getBoundingClientRect().top ?? vh;
-      if(top+ph>navTop-margin && r.top-ph-10>=margin)top=r.top-ph-10;
+      let left, top;
+      if(r && (r.width || r.height)){
+        left=r.left+r.width/2-pw/2;
+        left=Math.max(margin,Math.min(left,vw-pw-margin));
+        top=r.top-ph-10;
+        if(top<margin)top=r.bottom+10;
+        const nav=document.querySelector('.nav');
+        const navTop=nav?.getBoundingClientRect().top ?? vh;
+        if(top+ph>navTop-margin && r.top-ph-10>=margin)top=r.top-ph-10;
+      }else{
+        left=(vw-pw)/2;
+        top=vh-ph-84;
+      }
       top=Math.max(margin,Math.min(top,vh-ph-margin));
       p.style.left=(left+vox)+'px';
       p.style.top=(top+voy)+'px';
@@ -10214,7 +10164,9 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
       if(e.target.closest('.reaction-popover'))return;
       const bubble=e.target.closest('.bubble');const row=e.target.closest('.bubble-row');if(!bubble||!row)return;
       const id=row.dataset.messageId;if(!id)return;
-      cancel();reactionTimer=setTimeout(()=>{reactionTimer=null;suppressClickUntil=Date.now()+900;showReactionPopover(type,id,bubble);},450);
+      /* v90: 영상 컨트롤(재생·일시정지·전체화면)과 겹치지 않도록 영상 위에서는 조금 더 길게 눌러야 메뉴가 뜬다 */
+      const holdMs=(e.target.closest('video'))?700:450;
+      cancel();reactionTimer=setTimeout(()=>{reactionTimer=null;suppressClickUntil=Date.now()+900;showReactionPopover(type,id,bubble);},holdMs);
     });
     ['pointerup','pointercancel','pointerleave','scroll'].forEach(ev=>container.addEventListener(ev,cancel,{passive:true}));
     container.addEventListener('scroll',()=>{if(typeof closeReactionPopover==='function')closeReactionPopover();},{passive:true});
@@ -10224,7 +10176,8 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
       const bubble=e.target.closest('.bubble'); const row=e.target.closest('.bubble-row'); if(!bubble||!row)return;
       const id=row.dataset.messageId; if(!id)return;
       sx=touch.clientX; sy=touch.clientY; cancel();
-      reactionTimer=setTimeout(()=>{reactionTimer=null;suppressClickUntil=Date.now()+900;showReactionPopover(type,id,bubble);},450);
+      const holdMs=(e.target.closest('video'))?700:450;
+      reactionTimer=setTimeout(()=>{reactionTimer=null;suppressClickUntil=Date.now()+900;showReactionPopover(type,id,bubble);},holdMs);
     },{passive:true});
     container.addEventListener('touchmove',e=>{
       const touch=e.touches&&e.touches[0]; if(!touch)return;
@@ -10645,14 +10598,44 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
     }
   };
 
-  window.uploadChatPhoto=async function(file,type){
+  /* v90: 사진 + 동영상 첨부(가족톡·1:1).
+     - 50MB 이하 동영상은 그대로 올리고 [VIDEO]:<url> 로 저장
+     - 50MB 초과 동영상: 웹/냉장고에서는 안내만, 폰 앱(WebView 브리지 window.WanhuyulMedia)에서는
+       48MB 이하로 자동 압축한 뒤 올린다
+     - 업로드 직전 버킷 사용량이 850MB에 닿거나 넘을 예정이면 오래된 채팅 동영상부터 정리 */
+  window.__uploadChatMedia=async function(file,type){
     if(!file)return;
+    const video=isChatVideoFile(file);
     try{
-      const path=safeStorageName(file,'chat_');
-      const {error:upErr}=await sb.storage.from(PHOTO_BUCKET).upload(path,file,{contentType:safeContentType(file),cacheControl:'3600'});
-      if(upErr){alert('사진 업로드 실패: '+upErr.message);return;}
-      const imgUrl=sb.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
-      const content=`[IMAGE]:${imgUrl}`;
+      let uploadBody=file;
+      let uploadName=String(file.name||'');
+      let uploadType=safeContentType(file);
+      if(video&&Number(file.size)>window.WH_VIDEO_MAX_BYTES){
+        const bridge=window.WanhuyulMedia;
+        if(!bridge||typeof bridge.startCompress!=='function'){
+          alert('50MB가 넘는 영상은 폰 앱에서 올리면 자동으로 용량을 줄여 올려줘요');
+          return;
+        }
+        try{
+          uploadBody=await window.compressChatVideoInApp(file);
+        }catch(e){
+          alert((e&&e.message)?e.message:'동영상을 50MB 이하로 줄이지 못했어요. 영상을 짧게 나눠서 올려 주세요.');
+          return;
+        }
+        uploadName='video.mp4';
+        uploadType='video/mp4';
+      }
+      try{
+        await window.pruneChatStorageIfNeeded(Number(uploadBody&&uploadBody.size)||0);
+      }catch(pe){
+        console.warn('[v90] storage prune skipped',pe);
+      }
+      const prefix=video?'chat_video_':'chat_';
+      const path=safeStorageName({name:uploadName||(video?'video.mp4':'photo.jpg'),type:uploadType},prefix);
+      const {error:upErr}=await sb.storage.from(PHOTO_BUCKET).upload(path,uploadBody,{contentType:uploadType,cacheControl:'3600'});
+      if(upErr){alert((video?'동영상':'사진')+' 업로드 실패: '+upErr.message);return;}
+      const fileUrl=sb.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
+      const content=(video?'[VIDEO]:':'[IMAGE]:')+fileUrl;
       const reply=window.chatReplyTarget?.type===type?window.chatReplyTarget:null;
       const tempId='temp_'+Date.now()+'_'+Math.random().toString(36).slice(2);
       const msg=type==='group'
@@ -10661,13 +10644,14 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
       if(type==='group')groupChat.push(msg);else dmMessagesList.push(msg);
       window.chatReplyTarget=null;
       /* 화면 갱신에서 오류가 나도 메시지 저장은 반드시 진행한다 */
-      try{updateReplyBars();type==='group'?renderGroup():renderDm();}catch(e){console.warn('[photo] render',e);}
+      try{updateReplyBars();type==='group'?renderGroup():renderDm();}catch(e){console.warn('[media] render',e);}
       await saveOptimistic(type,msg,tempId);
     }catch(e){
-      console.error('[photo] upload failed',e);
-      alert('사진 전송 실패: '+(e&&e.message?e.message:e));
+      console.error('[media] upload failed',e);
+      alert((video?'동영상':'사진')+' 전송 실패: '+(e&&e.message?e.message:e));
     }
   };
+  window.uploadChatPhoto=window.__uploadChatMedia;
 
   // Realtime이 저장 완료 row를 먼저 전달해도 임시 row와 중복되지 않도록 처리합니다.
   window.__chatOptimisticReady=true;
@@ -10787,7 +10771,7 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
      클립보드 API + textarea/execCommand 폴백을 그대로 쓴다. 인라인 복사 버튼은 넣지 않는다. */
   function chatCopyable(m){
     const raw=m&&typeof m.content==='string'?m.content:'';
-    return !!raw.trim() && !raw.startsWith('[IMAGE]:');
+    return !!raw.trim() && !raw.startsWith('[IMAGE]:') && !raw.startsWith('[VIDEO]:');
   }
   function copyTextFallback(text){
     let ta=null;
@@ -10823,8 +10807,33 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
   window.chatCopyable=chatCopyable;
   window.copyTextToClipboard=copyTextToClipboard;
 
+  /* v90: 재생 중이거나 일시정지한 동영상이 있는 말풍선 영역은 다시 그리지 않는다(재생이 5초마다 끊기는 것 방지).
+     새 메시지가 와서 다시 그려야 할 때는 동영상이 멈춘 뒤(ended/pause)로 미뤄 둔다. */
+  function hasActiveChatVideo(el){
+    try{
+      const vids=el.querySelectorAll('video.chat-video');
+      for(let i=0;i<vids.length;i++){ const v=vids[i]; if(!v.paused || (v.currentTime>0 && !v.ended)) return true; }
+    }catch(e){}
+    return false;
+  }
+  function deferVideoRender(el, rerender){
+    try{
+      const vids=el.querySelectorAll('video.chat-video');
+      for(let i=0;i<vids.length;i++){
+        const v=vids[i]; if(v.__whDeferred) continue;
+        if(!v.paused || (v.currentTime>0 && !v.ended)){
+          v.__whDeferred=true;
+          const run=()=>{ v.__whDeferred=false; setTimeout(()=>{ if(!hasActiveChatVideo(el)){ try{rerender();}catch(e){} } },0); };
+          v.addEventListener('ended',run,{once:true});
+          v.addEventListener('pause',run,{once:true});
+        }
+      }
+    }catch(e){}
+  }
+
   function enhancedGroupRender(){
     const el=document.getElementById('groupMessages');if(!el)return;
+    if(hasActiveChatVideo(el)){ deferVideoRender(el, enhancedGroupRender); return; }
     const near=el.scrollHeight<=el.clientHeight || el.scrollHeight-el.scrollTop-el.clientHeight<100;
     let lastDate='';
     el.innerHTML=groupChat.length ? groupChat.map(m=>{
@@ -10844,6 +10853,7 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
 
   function enhancedDmRender(){
     const el=document.getElementById('dmMessages');if(!el)return;
+    if(hasActiveChatVideo(el)){ deferVideoRender(el, enhancedDmRender); return; }
     const near=el.scrollHeight<=el.clientHeight || el.scrollHeight-el.scrollTop-el.clientHeight<100;
     let lastDate='';
     el.innerHTML=dmMessagesList.length ? dmMessagesList.map(m=>{
@@ -10872,6 +10882,7 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
     const msg=list.find(m=>String(m.id)===String(id));
     if(!msg || msg.sender_name!==currentUser){alert('내가 보낸 메시지만 수정할 수 있어요.');return;}
     if(String(msg.content||'').startsWith('[IMAGE]:')){alert('사진 메시지는 수정할 수 없어요.');return;}
+    if(String(msg.content||'').startsWith('[VIDEO]:')){alert('동영상 메시지는 수정할 수 없어요.');return;}
     const next=prompt('메시지를 수정하세요.',String(msg.content||''));
     if(next===null)return;
     const text=next.trim();if(!text){alert('빈 메시지로 수정할 수 없어요.');return;}
@@ -10959,6 +10970,8 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
       targetId = id;
       menuFired = false;
 
+      /* v90: 영상 위 꾹 누르기는 컨트롤 조작과 겹치지 않게 700ms */
+      const holdMs = e.target.closest('video') ? 700 : 450;
       timer = setTimeout(() => {
         timer = null;
         if(targetBubble && targetId && typeof window.showReactionPopover === 'function'){
@@ -10967,7 +10980,7 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
           if(e.pointerType === 'touch' && navigator.vibrate) navigator.vibrate(15);
           window.showReactionPopover(type, targetId, targetBubble);
         }
-      }, 450);
+      }, holdMs);
     }, {passive:true});
 
     el.addEventListener('pointermove', e => {
@@ -12513,5 +12526,235 @@ html body.chat-emoji-open .nav{display:none!important;}
   }
 })();
 </script>
+
+<style>
+/* ===== 완후율 v9.0: 채팅 동영상 말풍선·정리 안내·압축 진행 표시 ===== */
+.chat .bubble .chat-video{
+  display:block;
+  max-width:100%;
+  max-height:240px;
+  width:auto;
+  height:auto;
+  border-radius:12px;
+  margin-top:4px;
+  background:#000;
+  cursor:pointer;
+  object-fit:contain;
+}
+.chat .bubble .chat-video::-webkit-media-controls-enclosure{border-radius:0 0 12px 12px;}
+.chat-video-missing{
+  display:flex;align-items:center;justify-content:center;
+  margin-top:4px;min-height:96px;padding:14px 12px;border-radius:12px;
+  background:#F2F4F6;color:#8B95A1;font-size:12px;font-weight:600;text-align:center;line-height:1.45;
+}
+#whVideoProgress{
+  position:fixed;left:50%;bottom:96px;transform:translate(-50%,12px);z-index:4000;
+  min-width:220px;max-width:calc(100vw - 32px);padding:12px 14px;border-radius:14px;
+  background:rgba(25,31,40,.92);color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.25);
+  opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;
+}
+#whVideoProgress.show{opacity:1;transform:translate(-50%,0);}
+#whVideoProgress .whvp-text{font-size:12.5px;font-weight:700;letter-spacing:-.01em;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#whVideoProgress .whvp-bar{margin-top:8px;height:4px;border-radius:99px;background:rgba(255,255,255,.22);overflow:hidden;}
+#whVideoProgress .whvp-bar i{display:block;height:100%;width:0;border-radius:99px;background:#3182F6;transition:width .2s;}
+</style>
+<script id="chat-video-v90-js">
+/* ===== 완후율 v9.0: 채팅 동영상 공유·재생, 폰 앱 50MB 자동 압축 브리지, 버킷 850MB 자동 정리 =====
+   - [VIDEO]:<url> 메시지는 <video class="chat-video" controls playsinline preload="metadata"> 로 재생
+   - 50MB 초과 동영상: 폰 앱(WebView)에서는 안드로이드 네이티브(window.WanhuyulMedia)가 48MB 이하로 압축
+   - 업로드 직전 family-photos 버킷 사용량이 850MB 이상/예상 초과면 오래된 chat_video_ → chat_ 순으로 정리(750MB 목표)
+     avatar-/background/notices/resources 는 절대 건드리지 않는다. */
+(function(){
+  var VIDEO_MAX_BYTES=50*1024*1024;
+  var VIDEO_TARGET_BYTES=48*1024*1024;
+  var STORAGE_PRUNE_TRIGGER=850*1024*1024;
+  var STORAGE_PRUNE_TARGET=750*1024*1024;
+  window.WH_VIDEO_MAX_BYTES=VIDEO_MAX_BYTES;
+  window.WH_VIDEO_TARGET_BYTES=VIDEO_TARGET_BYTES;
+  window.WH_STORAGE_PRUNE_TRIGGER=STORAGE_PRUNE_TRIGGER;
+  window.WH_STORAGE_PRUNE_TARGET=STORAGE_PRUNE_TARGET;
+
+  /* 채팅 첨부 input onchange: 파일을 먼저 붙잡은 뒤 input을 비워 같은 파일을 다시 골라도 동작하게 한다 */
+  window.onChatFilePicked=function(input,type){
+    var file=input&&input.files&&input.files[0];
+    try{ if(input) input.value=''; }catch(e){}
+    if(file&&typeof window.uploadChatPhoto==='function') window.uploadChatPhoto(file,type);
+  };
+
+  /* 삭제됐거나 보관 기간이 지난 동영상: 로드 실패 시 안내로 바꾼다 */
+  window.handleChatVideoError=function(video){
+    try{
+      var box=document.createElement('div');
+      box.className='chat-video-missing';
+      box.textContent='보관 기간이 지나 정리된 동영상이에요';
+      if(video&&video.parentNode) video.parentNode.replaceChild(box,video);
+    }catch(e){}
+  };
+
+  /* 압축 진행 표시(토스트처럼 하단에 고정) */
+  function ensureProgressEl(){
+    var el=document.getElementById('whVideoProgress');
+    if(el) return el;
+    el=document.createElement('div');
+    el.id='whVideoProgress';
+    el.setAttribute('role','status');
+    el.setAttribute('aria-live','polite');
+    el.innerHTML='<div class="whvp-text"></div><div class="whvp-bar"><i></i></div>';
+    document.body.appendChild(el);
+    return el;
+  }
+  window.showVideoCompressProgress=function(percent,text){
+    var el=ensureProgressEl();
+    var p=Math.max(0,Math.min(100,Math.round(Number(percent)||0)));
+    el.querySelector('.whvp-text').textContent=text||'동영상 용량을 줄이고 있어요...';
+    el.querySelector('.whvp-bar i').style.width=p+'%';
+    el.classList.add('show');
+  };
+  window.hideVideoCompressProgress=function(){
+    var el=document.getElementById('whVideoProgress');
+    if(el) el.classList.remove('show');
+  };
+
+  /* 폰 앱(안드로이드 WebView) 브리지 window.WanhuyulMedia 로 50MB 초과 동영상을 48MB 이하로 압축 */
+  window.compressChatVideoInApp=function(file){
+    return new Promise(function(resolve,reject){
+      var bridge=window.WanhuyulMedia;
+      if(!bridge||typeof bridge.startCompress!=='function'){
+        reject(new Error('50MB가 넘는 영상은 폰 앱에서 올리면 자동으로 용량을 줄여 올려줘요'));
+        return;
+      }
+      var info={};
+      try{ info=JSON.parse(bridge.startCompress(VIDEO_TARGET_BYTES)||'{}'); }
+      catch(e){ reject(new Error('동영상 압축을 시작하지 못했어요.')); return; }
+      if(!info.ok){
+        reject(new Error(info.error==='no_file'?'앱에서 고른 동영상을 찾지 못했어요. 다시 선택해 주세요.':(info.message||'동영상 압축을 시작하지 못했어요.')));
+        return;
+      }
+      window.showVideoCompressProgress(0,'동영상 용량을 줄이고 있어요...');
+      if(typeof showToast==='function'){ try{ showToast('동영상 용량을 줄이고 있어요...'); }catch(e){} }
+      var started=Date.now();
+      var tick=setInterval(function(){
+        var st={};
+        try{ st=JSON.parse(bridge.getCompressStatus()||'{}'); }catch(e){ st={phase:'error',message:''}; }
+        if(st.phase==='running'){
+          var pct=Number(st.percent)||0;
+          window.showVideoCompressProgress(pct,'동영상 용량을 줄이고 있어요...'+(pct>0?' '+pct+'%':''));
+          return;
+        }
+        if(st.phase==='done'||st.phase==='error'){
+          clearInterval(tick);
+          if(st.phase==='error'||!st.ok){
+            window.hideVideoCompressProgress();
+            var msg=st.message||'';
+            if(!msg){
+              if(st.error==='too_long') msg='동영상이 너무 길어 50MB 이하로 줄이지 못했어요. 영상을 짧게 나눠서 올려 주세요.';
+              else if(st.error==='cancelled') msg='동영상 압축을 멈췄어요.';
+              else msg='동영상을 50MB 이하로 줄이지 못했어요. 영상을 짧게 나눠서 올려 주세요.';
+            }
+            reject(new Error(msg));
+            return;
+          }
+          try{
+            var total=Number(st.bytes)||0;
+            if(total<=0) throw new Error('압축된 동영상 파일이 비어 있어요.');
+            var CHUNK=1200000, parts=[], off=0;
+            while(off<total){
+              var want=Math.min(CHUNK,total-off);
+              var b64=bridge.readResultChunk(off,want)||'';
+              if(!b64) throw new Error('압축된 동영상을 읽지 못했어요.');
+              var bin=atob(b64), arr=new Uint8Array(bin.length);
+              for(var i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
+              parts.push(arr);
+              off+=arr.length;
+              window.showVideoCompressProgress(90+Math.floor(9*off/total),'동영상을 올릴 준비를 하고 있어요...');
+            }
+            try{ if(bridge.clearResult) bridge.clearResult(); }catch(e){}
+            window.hideVideoCompressProgress();
+            resolve(new Blob(parts,{type:'video/mp4'}));
+          }catch(e){
+            window.hideVideoCompressProgress();
+            reject(e);
+          }
+          return;
+        }
+        if(Date.now()-started>20*60*1000){
+          clearInterval(tick);
+          window.hideVideoCompressProgress();
+          try{ if(bridge.cancelCompress) bridge.cancelCompress(); }catch(e){}
+          reject(new Error('동영상 변환 시간이 너무 오래 걸려요.'));
+        }
+      },400);
+    });
+  };
+
+  /* ---------- family-photos 버킷 사용량과 오래된 채팅 파일 자동 정리 ---------- */
+  function whBucketList(folder){
+    return sb.storage.from(PHOTO_BUCKET).list(folder,{limit:1000,sortBy:{column:'created_at',order:'asc'}}).then(function(res){
+      if(res&&res.error) throw res.error;
+      return (res&&Array.isArray(res.data))?res.data:[];
+    });
+  }
+  function whIsFolderItem(it){
+    if(!it) return false;
+    if(it.id==null) return true;
+    if(!it.metadata) return true;
+    return false;
+  }
+  function whItemSize(it){ var n=it&&it.metadata&&Number(it.metadata.size); return (isFinite(n)&&n>0)?n:0; }
+  function whItemTime(it){ var t=Date.parse((it&&it.created_at)||''); return isNaN(t)?0:t; }
+  function whByOldest(a,b){ return (whItemTime(a)-whItemTime(b))||String(a.name||'').localeCompare(String(b.name||'')); }
+
+  window.getChatStorageUsage=async function(){
+    var rootItems=await whBucketList('');
+    var folders=['notices','resources','background'];
+    rootItems.forEach(function(it){ if(whIsFolderItem(it)&&it.name&&folders.indexOf(it.name)<0) folders.push(it.name); });
+    var rootFiles=rootItems.filter(function(it){ return !whIsFolderItem(it); });
+    var folderSizes={}, total=0;
+    rootFiles.forEach(function(it){ total+=whItemSize(it); });
+    for(var i=0;i<folders.length;i++){
+      var f=folders[i];
+      try{
+        var items=await whBucketList(f);
+        var sum=0;
+        items.forEach(function(it){ if(!whIsFolderItem(it)) sum+=whItemSize(it); });
+        folderSizes[f]=sum; total+=sum;
+      }catch(e){ console.warn('[v90] bucket list failed: '+f,e); folderSizes[f]=0; }
+    }
+    var chatVideos=rootFiles.filter(function(it){ return String(it.name||'').indexOf('chat_video_')===0; }).sort(whByOldest);
+    var chatPhotos=rootFiles.filter(function(it){ return String(it.name||'').indexOf('chat_')===0 && String(it.name||'').indexOf('chat_video_')!==0; }).sort(whByOldest);
+    return {total:total, root:rootFiles.length, folders:folderSizes, chatVideos:chatVideos, chatPhotos:chatPhotos};
+  };
+
+  window.pruneChatStorageIfNeeded=async function(addBytes){
+    addBytes=Number(addBytes)||0;
+    var usage=await window.getChatStorageUsage();
+    var total=usage.total;
+    var out={triggered:false,before:total,after:total,deleted:[],projected:total+addBytes};
+    var needTrigger=(total>=STORAGE_PRUNE_TRIGGER)||(addBytes>0&&(total+addBytes)>=STORAGE_PRUNE_TRIGGER);
+    if(!needTrigger) return out;
+    out.triggered=true;
+    var over=function(){ return (total>STORAGE_PRUNE_TARGET)||((total+addBytes)>=STORAGE_PRUNE_TRIGGER); };
+    /* chat_video_ 를 최우선으로, 그래도 부족하면 오래된 chat_ 사진까지 */
+    var queue=usage.chatVideos.concat(usage.chatPhotos);
+    for(var i=0;i<queue.length;i++){
+      if(!over()) break;
+      var it=queue[i];
+      var name=String(it.name||'');
+      if(!name) continue;
+      if(name.indexOf('avatar-')===0) continue;  /* 프로필 사진은 절대 삭제하지 않는다 */
+      var res=await sb.storage.from(PHOTO_BUCKET).remove([name]);
+      if(res&&res.error){ console.warn('[v90] prune remove failed: '+name,res.error); continue; }
+      total-=whItemSize(it);
+      out.deleted.push(name);
+    }
+    out.after=total;
+    if(out.deleted.length && typeof showToast==='function'){
+      try{ showToast('오래된 채팅 파일 '+out.deleted.length+'개를 정리해 공간을 확보했어요.'); }catch(e){}
+    }
+    return out;
+  };
+})();
+</script>
+
 </body>
 </html>

@@ -332,7 +332,8 @@ const js=`
       const target=type==='dm'?getDmTarget():'';
       const result=await original.apply(this,arguments);
       if(file&&me()){
-        const rec=type==='dm'?{sender_name:me(),receiver_name:target,content:'📷 사진을 보냈습니다.'}:{sender_name:me(),content:'📷 사진을 보냈습니다.'};
+        const isVid=(typeof isChatVideoFile==='function'&&isChatVideoFile(file))||(file&&String(file.type||'').indexOf('video/')===0);
+        const rec=type==='dm'?{sender_name:me(),receiver_name:target,content:isVid?'🎬 동영상을 보냈습니다.':'📷 사진을 보냈습니다.'}:{sender_name:me(),content:isVid?'🎬 동영상을 보냈습니다.':'📷 사진을 보냈습니다.'};
         await push(rec,type==='dm'?'dm':'group');
       }
       return result;
@@ -1148,6 +1149,9 @@ app=Path('android/app/build.gradle');s=app.read_text();deps=[]
 if 'play-services-location' not in s:deps.append("implementation 'com.google.android.gms:play-services-location:21.3.0'")
 if 'firebase-messaging' not in s:deps.append("implementation 'com.google.firebase:firebase-messaging:24.1.0'")
 if 'work-runtime' not in s:deps.append("implementation 'androidx.work:work-runtime:2.9.1'")
+# v90: 50MB 초과 채팅 동영상 자동 압축(Media3 Transformer)
+if 'media3-transformer' not in s:deps.append("implementation 'androidx.media3:media3-transformer:1.8.1'")
+if 'media3-effect' not in s:deps.append("implementation 'androidx.media3:media3-effect:1.8.1'")
 if deps:s+='\n\ndependencies {\n'+'\n'.join('  '+d for d in deps)+'\n}\n'
 if 'com.google.gms.google-services' not in s:s+="\napply plugin: 'com.google.gms.google-services'\n"
 app.write_text(s)
@@ -2130,9 +2134,12 @@ mkdir -p android/app
 echo 'eyJwcm9qZWN0X2luZm8iOnsicHJvamVjdF9udW1iZXIiOiIzOTM4Nzc4NTcyMzgiLCJwcm9qZWN0X2lkIjoid29vcmlqaXBmYW1pbHkiLCJzdG9yYWdlX2J1Y2tldCI6Indvb3JpamlwZmFtaWx5LmZpcmViYXNlc3RvcmFnZS5hcHAifSwiY2xpZW50IjpbeyJjbGllbnRfaW5mbyI6eyJtb2JpbGVzZGtfYXBwX2lkIjoiMTozOTM4Nzc4NTcyMzg6YW5kcm9pZDozYWFlZDliN2RlNTIyNDk0MTBiYTc3IiwiYW5kcm9pZF9jbGllbnRfaW5mbyI6eyJwYWNrYWdlX25hbWUiOiJjb20ud29vcmlqaXAuZmFtaWx5In19LCJvYXV0aF9jbGllbnQiOltdLCJhcGlfa2V5IjpbeyJjdXJyZW50X2tleSI6IkFJemFTeUJVYmlVUFk1elBteWpJOFdFalRDZmJpeTBIOWd5T0YxcyJ9XSwic2VydmljZXMiOnsiYXBwaW52aXRlX3NlcnZpY2UiOnsib3RoZXJfcGxhdGZvcm1fb2F1dGhfY2xpZW50IjpbXX19fV0sImNvbmZpZ3VyYXRpb25fdmVyc2lvbiI6IjEifQ=='|base64 --decode > android/app/google-services.json
 cat > android/app/src/main/java/com/woorijip/family/MainActivity.java <<'EOF2'
 package com.woorijip.family;
-import android.Manifest;import android.app.NotificationManager;import android.content.*;import android.content.pm.PackageManager;import android.media.*;import android.net.Uri;import android.os.*;import android.view.View;import android.webkit.*;import androidx.annotation.NonNull;import androidx.core.app.ActivityCompat;import androidx.core.content.ContextCompat;import com.getcapacitor.BridgeActivity;import com.google.firebase.messaging.FirebaseMessaging;import java.util.List;
+import android.Manifest;import android.app.NotificationManager;import android.content.*;import android.content.pm.PackageManager;import android.database.Cursor;import android.media.*;import android.net.Uri;import android.os.*;import android.provider.OpenableColumns;import android.util.Base64;import android.view.View;import android.view.ViewGroup;import android.webkit.*;import android.widget.FrameLayout;import androidx.annotation.NonNull;import androidx.core.app.ActivityCompat;import androidx.core.content.ContextCompat;import com.getcapacitor.BridgeActivity;import com.google.firebase.messaging.FirebaseMessaging;import java.io.*;import java.util.ArrayList;import java.util.List;
 public class MainActivity extends BridgeActivity{
   static final int PERM=9001;static final String PREF="woorijip_native";private BroadcastReceiver locationReceiver;private PermissionRequest pendingWebPermission;private GeolocationPermissions.Callback pendingGeoCallback;private String pendingGeoOrigin;private static final int FILE_PICKER=9101;private ValueCallback<Uri[]> pendingFileCallback;
+  // v90: 채팅 동영상 — WebView 전체화면 재생, 50MB 초과 동영상 압축 브리지(window.WanhuyulMedia)
+  private View videoFullscreenView;private WebChromeClient.CustomViewCallback videoFullscreenCallback;private FrameLayout videoFullscreenContainer;
+  private Uri pickedMediaUri;private String pickedMediaName="";private String pickedMediaMime="";private long pickedMediaSize=0;
   static Ringtone woorijipRingtone;static Vibrator woorijipVibrator;static Handler woorijipRingHandler;static Runnable woorijipRingRunnable;
   // v63: 앱이 완전히 꺼져 있어도(=웹뷰 JS가 안 돌고 있어도) MyFirebaseService가 푸시를 받자마자
   // 이 static 메서드를 직접 호출해서 벨/진동을 울릴 수 있도록, 상태를 static으로 옮기고
@@ -2312,6 +2319,26 @@ public class MainActivity extends BridgeActivity{
       });
     }
   }
+  /* v90: 채팅 동영상 압축 브리지(window.WanhuyulMedia) — JS가 50MB 초과 동영상 선택 시 호출 */
+  static String whJsonStr(String s){ if(s==null)return ""; StringBuilder b=new StringBuilder(); for(int i=0;i<s.length();i++){char c=s.charAt(i); if(c=='"'||c=='\\')b.append('\\').append(c); else if(c=='\n')b.append("\\n"); else if(c=='\r')b.append("\\r"); else if(c<0x20)b.append(' '); else b.append(c);} return b.toString(); }
+  public class MediaBridge{
+    @JavascriptInterface public String getInfo(){
+      return "{\"available\":true,\"hasPickedUri\":"+(pickedMediaUri!=null)+",\"pickedName\":\""+whJsonStr(pickedMediaName)+"\",\"pickedSize\":"+pickedMediaSize+",\"pickedType\":\""+whJsonStr(pickedMediaMime)+"\"}";
+    }
+    @JavascriptInterface public String startCompress(long maxBytes){
+      try{
+        if(pickedMediaUri==null)return "{\"ok\":false,\"error\":\"no_file\"}";
+        long limit=maxBytes>0?maxBytes:(48L*1024L*1024L);
+        String err=VideoCompressor.start(MainActivity.this,pickedMediaUri,limit,getCacheDir());
+        if(err!=null)return "{\"ok\":false,\"error\":\""+whJsonStr(err)+"\"}";
+        return "{\"ok\":true}";
+      }catch(Throwable t){android.util.Log.w("WoorijipVideo","startCompress",t);return "{\"ok\":false,\"error\":\"start_failed\"}";}
+    }
+    @JavascriptInterface public String getCompressStatus(){ return VideoCompressor.statusJson(); }
+    @JavascriptInterface public String readResultChunk(int offset,int length){ return VideoCompressor.readChunk(offset,length); }
+    @JavascriptInterface public void clearResult(){ VideoCompressor.clearResult(); }
+    @JavascriptInterface public void cancelCompress(){ VideoCompressor.cancel(); }
+  }
   void deliverPendingPush(){
     try{
       WebView v=getBridge().getWebView();if(v==null)return;
@@ -2332,16 +2359,36 @@ public class MainActivity extends BridgeActivity{
       try{
         Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
+        /* v90: 사진과 동영상을 함께 고를 수 있도록 허용 MIME 목록을 EXTRA_MIME_TYPES 로 넘긴다 */
         String[] types=params.getAcceptTypes();
-        String type="image/*";
-        if(types!=null&&types.length>0&&types[0]!=null&&!types[0].isEmpty())type=types[0];
-        i.setType(type);
+        ArrayList<String> mimes=new ArrayList<>();
+        if(types!=null){for(String t:types){if(t==null)continue;for(String part:t.split(",")){String q=part.trim();if(!q.isEmpty()&&!mimes.contains(q))mimes.add(q);}}}
+        if(mimes.isEmpty())mimes.add("image/*");
+        if(mimes.size()==1)i.setType(mimes.get(0));
+        else{i.setType("*/*");i.putExtra(Intent.EXTRA_MIME_TYPES,mimes.toArray(new String[0]));}
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,false);
         startActivityForResult(i,FILE_PICKER);
         return true;
       }catch(Exception e){android.util.Log.e("WoorijipNative","file chooser",e);pendingFileCallback=null;return false;}
     }
-  });w.addJavascriptInterface(new NativeBridge(),"WoorijipNative");
+    /* v90: WebView 안 <video> 전체화면 재생 */
+    @Override public void onShowCustomView(View view,CustomViewCallback cb){
+      if(videoFullscreenView!=null){try{cb.onCustomViewHidden();}catch(Exception ignored){}return;}
+      videoFullscreenView=view;videoFullscreenCallback=cb;
+      try{
+        ViewGroup decor=(ViewGroup)getWindow().getDecorView();
+        if(videoFullscreenContainer==null)videoFullscreenContainer=new FrameLayout(MainActivity.this);
+        videoFullscreenContainer.setBackgroundColor(0xFF000000);
+        videoFullscreenContainer.addView(view,new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
+        decor.addView(videoFullscreenContainer,new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT));
+        WebView wv=getBridge()!=null?getBridge().getWebView():null;if(wv!=null)wv.setVisibility(View.GONE);
+        androidx.core.view.WindowInsetsControllerCompat c=androidx.core.view.WindowCompat.getInsetsController(getWindow(),decor);
+        if(c!=null){c.setSystemBarsBehavior(androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);c.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars());}
+      }catch(Throwable t){android.util.Log.w("WoorijipVideo","fullscreen show",t);}
+    }
+    @Override public void onHideCustomView(){ exitVideoFullscreen(); }
+  });w.addJavascriptInterface(new NativeBridge(),"WoorijipNative");w.addJavascriptInterface(new MediaBridge(),"WanhuyulMedia");
   }
     try{androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(getBridge().getWebView(),(v,insets)->{/* v83: systemBars()만 패딩(ime()는 adjustResize가 처리) */androidx.core.graphics.Insets sys=insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars());v.setPadding(v.getPaddingLeft(),sys.top,v.getPaddingRight(),sys.bottom);return insets;});}catch(Exception ignored){}
     locationReceiver=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){if(!"com.woorijip.family.LOCATION_UPDATE".equals(i.getAction()))return;double lat=i.getDoubleExtra("latitude",0),lng=i.getDoubleExtra("longitude",0);float acc=i.getFloatExtra("accuracy",0);try{WebView v=getBridge().getWebView();if(v!=null){String js=String.format(java.util.Locale.US,"try{if(window.handleNativeLocation)window.handleNativeLocation(%f,%f,%f);window.dispatchEvent(new CustomEvent('native-location-update',{detail:{latitude:%f,longitude:%f,accuracy:%f}}));}catch(e){}",lat,lng,acc,lat,lng,acc);v.post(()->v.evaluateJavascript(js,null));}}catch(Exception e){}}};
@@ -2356,12 +2403,33 @@ public class MainActivity extends BridgeActivity{
         if(u!=null)result=new Uri[]{u};
         else if(data.getClipData()!=null&&data.getClipData().getItemCount()>0)result=new Uri[]{data.getClipData().getItemAt(0).getUri()};
       }
+      if(result!=null&&result.length>0){ try{ rememberPickedMedia(result[0]); }catch(Exception ignored){} }
       pendingFileCallback.onReceiveValue(result);pendingFileCallback=null;return;
     }
     super.onActivityResult(requestCode,resultCode,data);
   }
   @Override public void onRequestPermissionsResult(int rc,@NonNull String[] ps,@NonNull int[] rs){super.onRequestPermissionsResult(rc,ps,rs);if(rc==PERM+3&&pendingWebPermission!=null){boolean ok=ContextCompat.checkSelfPermission(this,Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED&&ContextCompat.checkSelfPermission(this,Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED;try{if(ok)pendingWebPermission.grant(pendingWebPermission.getResources());else pendingWebPermission.deny();}catch(Exception ignored){}pendingWebPermission=null;}if(rc==PERM+2&&pendingGeoCallback!=null){boolean ok=ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED||ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED;try{pendingGeoCallback.invoke(pendingGeoOrigin,ok,false);}catch(Exception ignored){}pendingGeoCallback=null;pendingGeoOrigin=null;}try{if((rc==PERM||rc==PERM+1||rc==PERM+2)&& (ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED||ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED)){if(getSharedPreferences(PREF,0).getBoolean("location_enabled",false)){ContextCompat.startForegroundService(this,new Intent(this,NativeLocationService.class));}}}catch(Exception e){android.util.Log.w("WoorijipGPS","restart after permission",e);}}
-  @Override public void onDestroy(){try{if(pendingFileCallback!=null)pendingFileCallback.onReceiveValue(null);}catch(Exception ignored){}pendingFileCallback=null;try{if(locationReceiver!=null)unregisterReceiver(locationReceiver);}catch(Exception ignored){}try{stopRingingStatic();}catch(Exception ignored){}super.onDestroy();}
+  /* v90: 파일 선택창에서 고른 Uri 기억(50MB 초과 동영상 네이티브 압축용) */
+  void rememberPickedMedia(Uri uri){
+    pickedMediaUri=uri;pickedMediaName="";pickedMediaMime="";pickedMediaSize=0;
+    try{ String mime=getContentResolver().getType(uri); if(mime!=null)pickedMediaMime=mime; }catch(Exception ignored){}
+    try{
+      Cursor c=getContentResolver().query(uri,null,null,null,null);
+      if(c!=null){ try{ if(c.moveToFirst()){ int ni=c.getColumnIndex(OpenableColumns.DISPLAY_NAME); if(ni>=0)pickedMediaName=c.getString(ni); int si=c.getColumnIndex(OpenableColumns.SIZE); if(si>=0&&!c.isNull(si))pickedMediaSize=c.getLong(si); } }finally{ c.close(); } }
+    }catch(Exception ignored){}
+    if(pickedMediaName==null)pickedMediaName="";
+    if(pickedMediaName.isEmpty()){ try{ String last=uri.getLastPathSegment(); if(last!=null)pickedMediaName=last; }catch(Exception ignored){} }
+  }
+  /* v90: 전체화면 동영상 닫기(뒤로가기 포함) */
+  void exitVideoFullscreen(){
+    try{ if(videoFullscreenContainer!=null){ videoFullscreenContainer.removeAllViews(); ViewGroup p=(ViewGroup)videoFullscreenContainer.getParent(); if(p!=null)p.removeView(videoFullscreenContainer); } }catch(Throwable ignored){}
+    videoFullscreenView=null;
+    try{ WebView wv=getBridge()!=null?getBridge().getWebView():null; if(wv!=null)wv.setVisibility(View.VISIBLE); }catch(Throwable ignored){}
+    try{ androidx.core.view.WindowInsetsControllerCompat c=androidx.core.view.WindowCompat.getInsetsController(getWindow(),getWindow().getDecorView()); if(c!=null)c.show(androidx.core.view.WindowInsetsCompat.Type.systemBars()); }catch(Throwable ignored){}
+    WebChromeClient.CustomViewCallback cb=videoFullscreenCallback; videoFullscreenCallback=null;
+    if(cb!=null){ try{ cb.onCustomViewHidden(); }catch(Throwable ignored){} }
+  }
+  @Override public void onDestroy(){try{if(videoFullscreenView!=null)exitVideoFullscreen();}catch(Exception ignored){}try{if(pendingFileCallback!=null)pendingFileCallback.onReceiveValue(null);}catch(Exception ignored){}pendingFileCallback=null;try{if(locationReceiver!=null)unregisterReceiver(locationReceiver);}catch(Exception ignored){}try{stopRingingStatic();}catch(Exception ignored){}super.onDestroy();}
   @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);handlePushIntent(i);applyCallScreenFlags(i);scheduleImmediatePushDelivery();}
   void handlePushIntent(Intent i){if(i==null||i.getExtras()==null)return;Bundle e=i.getExtras();String type=e.getString("type");if(type==null)return;if("accept".equals(e.getString("action"))){try{stopRingingStatic();}catch(Exception ignored){}try{androidx.core.app.NotificationManagerCompat.from(this).cancel(MyFirebaseService.VIDEO_CALL_NOTIF_ID);}catch(Exception ignored){}}try{org.json.JSONObject o=new org.json.JSONObject();for(String k:e.keySet()){Object v=e.get(k);if(v!=null)o.put(k,v.toString());}getSharedPreferences(PREF,0).edit().putString("pending_push",o.toString()).apply();}catch(Exception ignored){}}
   // v60: 영상통화 알림으로 앱이 열릴 때만 잠금화면 위에 띄우고 화면을 켠다.
@@ -2378,6 +2446,7 @@ public class MainActivity extends BridgeActivity{
       getOnBackPressedDispatcher().addCallback(this,new androidx.activity.OnBackPressedCallback(true){
         @Override public void handleOnBackPressed(){
           try{
+            if(videoFullscreenView!=null){runOnUiThread(()->exitVideoFullscreen());return;}
             if(getBridge()==null||getBridge().getWebView()==null){moveTaskToBack(true);return;}
             getBridge().getWebView().evaluateJavascript("(function(){try{return window.__woorijipBack?window.__woorijipBack():'exit';}catch(e){return 'exit';}})()",value->{
               if(value!=null&&value.contains("handled"))return;
@@ -2452,6 +2521,330 @@ public class MainActivity extends BridgeActivity{
   void requestPermissionsNow(){askCallPermissions();java.util.ArrayList<String>l=new java.util.ArrayList<>();String[]p={Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.CAMERA,Manifest.permission.RECORD_AUDIO};for(String x:p)if(ContextCompat.checkSelfPermission(this,x)!=PackageManager.PERMISSION_GRANTED)l.add(x);if(Build.VERSION.SDK_INT>=33&&ContextCompat.checkSelfPermission(this,Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)l.add(Manifest.permission.POST_NOTIFICATIONS);if(!l.isEmpty())try{ActivityCompat.requestPermissions(this,l.toArray(new String[0]),PERM);}catch(Exception ignored){}if(Build.VERSION.SDK_INT>=30&&ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_BACKGROUND_LOCATION)!=PackageManager.PERMISSION_GRANTED)new Handler(Looper.getMainLooper()).postDelayed(()->{try{if(ContextCompat.checkSelfPermission(this,Manifest.permission.ACCESS_BACKGROUND_LOCATION)!=PackageManager.PERMISSION_GRANTED)ActivityCompat.requestPermissions(this,new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION},PERM+1);}catch(Exception ignored){}},4000);}
 }
 EOF2
+
+cat > android/app/src/main/java/com/woorijip/family/VideoCompressor.java <<'EOF2'
+package com.woorijip.family;
+
+import android.content.Context;
+import android.media.MediaMetadataRetriever;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Base64;
+import androidx.annotation.OptIn;
+import androidx.media3.common.Effect;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.MimeTypes;
+import androidx.media3.common.audio.AudioProcessor;
+import androidx.media3.common.util.UnstableApi;
+import androidx.media3.effect.Presentation;
+import androidx.media3.transformer.AudioEncoderSettings;
+import androidx.media3.transformer.Composition;
+import androidx.media3.transformer.DefaultEncoderFactory;
+import androidx.media3.transformer.EditedMediaItem;
+import androidx.media3.transformer.Effects;
+import androidx.media3.transformer.ExportException;
+import androidx.media3.transformer.ExportResult;
+import androidx.media3.transformer.ProgressHolder;
+import androidx.media3.transformer.Transformer;
+import androidx.media3.transformer.VideoEncoderSettings;
+import java.io.File;
+import java.io.RandomAccessFile;
+import java.util.Collections;
+
+/**
+ * 완후율 v9.0 — 채팅 동영상 자동 압축(Media3 Transformer 1.8.1).
+ *
+ * 50MB를 넘는 동영상을 48MB(기본) 이하 MP4(H.264 + AAC)로 줄인다.
+ *  1) 길이와 원본 해상도를 보고 필요한 총 비트레이트를 계산해 720p(긴 변 1280) → 480p(854) → 360p(640) → 240p(480) 순서로 시도
+ *  2) 결과 파일이 목표 용량보다 크면 다음(더 낮은) 화질로 다시 시도
+ *  3) 가장 낮은 화질로도 목표를 넘으면 error="too_long"
+ * JS(웹뷰)는 startCompress() → getCompressStatus() 폴링 → readResultChunk() 로 결과(Blob)를 받아 업로드한다.
+ */
+@OptIn(markerClass = UnstableApi.class)
+public final class VideoCompressor {
+
+  public static final String PHASE_IDLE = "idle";
+  public static final String PHASE_RUNNING = "running";
+  public static final String PHASE_DONE = "done";
+  public static final String PHASE_ERROR = "error";
+
+  private static final Handler MAIN = new Handler(Looper.getMainLooper());
+  /* 긴 변 기준 화질 프로필: 720p / 480p / 360p / 240p */
+  private static final int[] PROFILE_LONG_SIDE = {1280, 854, 640, 480};
+  private static final int[] PROFILE_MAX_BPS = {2500000, 1400000, 800000, 450000};
+  private static final int[] PROFILE_MIN_BPS = {700000, 350000, 200000, 100000};
+
+  private static String phase = PHASE_IDLE;
+  private static int percent = 0;
+  private static String error = "";
+  private static String message = "";
+  private static File resultFile = null;
+  private static Transformer currentTransformer = null;
+  private static int workToken = 0;
+
+  private VideoCompressor() {}
+
+  private static final class Job {
+    final Context ctx;
+    final Uri uri;
+    final int dw;
+    final int dh;
+    final boolean hasAudio;
+    final double durationSec;
+    final long maxBytes;
+    final File cacheDir;
+    final int audioBps;
+    final double videoBudgetBps;
+    final int[] attempts;
+    final int totalAttempts;
+    Job(Context ctx, Uri uri, int dw, int dh, boolean hasAudio, double durationSec, long maxBytes, File cacheDir) {
+      this.ctx = ctx; this.uri = uri; this.dw = dw; this.dh = dh; this.hasAudio = hasAudio;
+      this.durationSec = durationSec; this.maxBytes = maxBytes; this.cacheDir = cacheDir;
+      double dur = Math.max(durationSec, 0.5);
+      double totalBudget = maxBytes * 8.0 / dur * 0.82; /* mux 오버헤드·VBR 편차를 감안한 18% 여유 */
+      int ab = hasAudio ? (totalBudget >= 400000 ? 96000 : 48000) : 0;
+      this.audioBps = ab;
+      this.videoBudgetBps = totalBudget - ab;
+      int first = PROFILE_LONG_SIDE.length - 1;
+      for (int i = 0; i < PROFILE_LONG_SIDE.length; i++) {
+        if (this.videoBudgetBps >= PROFILE_MIN_BPS[i]) { first = i; break; }
+      }
+      int n = PROFILE_LONG_SIDE.length - first;
+      this.attempts = new int[n];
+      for (int k = 0; k < n; k++) this.attempts[k] = first + k;
+      this.totalAttempts = n;
+    }
+  }
+
+  private static String esc(String v) {
+    if (v == null) return "";
+    StringBuilder b = new StringBuilder();
+    for (int i = 0; i < v.length(); i++) {
+      char c = v.charAt(i);
+      if (c == '"' || c == '\\') b.append('\\').append(c);
+      else if (c == '\n') b.append("\\n");
+      else if (c == '\r') b.append("\\r");
+      else if (c < 0x20) b.append(' ');
+      else b.append(c);
+    }
+    return b.toString();
+  }
+
+  /** JS 브리지 스레드에서 호출. null 이면 시작 성공, 아니면 오류 코드. */
+  public static synchronized String start(final Context ctx0, final Uri uri, final long maxBytes, final File cacheDir) {
+    if (PHASE_RUNNING.equals(phase)) return "busy";
+    phase = PHASE_RUNNING;
+    percent = 0;
+    error = "";
+    message = "";
+    resultFile = null;
+    workToken++;
+    final int token = workToken;
+    final Context ctx = ctx0.getApplicationContext();
+    final long limit = maxBytes > 0 ? maxBytes : (48L * 1024L * 1024L);
+    MAIN.post(new Runnable() { @Override public void run() { startOnMain(ctx, uri, limit, cacheDir, token); } });
+    return null;
+  }
+
+  public static synchronized String statusJson() {
+    long bytes = 0;
+    try { if (resultFile != null && resultFile.exists()) bytes = resultFile.length(); } catch (Throwable ignored) {}
+    return "{\"phase\":\"" + phase + "\",\"percent\":" + percent + ",\"ok\":" + PHASE_DONE.equals(phase)
+        + ",\"bytes\":" + bytes + ",\"error\":\"" + esc(error) + "\",\"message\":\"" + esc(message) + "\"}";
+  }
+
+  /** 압축 결과 파일을 offset 부터 length 바이트 Base64(NO_WRAP)로 읽는다. */
+  public static String readChunk(int offset, int length) {
+    try {
+      File f = resultFile;
+      if (f == null || !f.exists()) return "";
+      long len = f.length();
+      if (offset < 0) offset = 0;
+      if (length <= 0) length = 0;
+      if (length > 4 * 1024 * 1024) length = 4 * 1024 * 1024;
+      if (offset >= len) return "";
+      int toRead = (int) Math.min((long) length, len - offset);
+      byte[] buf = new byte[toRead];
+      RandomAccessFile raf = new RandomAccessFile(f, "r");
+      int read = 0;
+      try {
+        raf.seek(offset);
+        while (read < toRead) {
+          int n = raf.read(buf, read, toRead - read);
+          if (n < 0) break;
+          read += n;
+        }
+      } finally {
+        try { raf.close(); } catch (Throwable ignored) {}
+      }
+      if (read < toRead) buf = java.util.Arrays.copyOf(buf, read);
+      return Base64.encodeToString(buf, Base64.NO_WRAP);
+    } catch (Throwable t) {
+      android.util.Log.w("WoorijipVideo", "readChunk", t);
+      return "";
+    }
+  }
+
+  public static synchronized void clearResult() {
+    try { if (resultFile != null) resultFile.delete(); } catch (Throwable ignored) {}
+    resultFile = null;
+    percent = 0;
+    if (PHASE_DONE.equals(phase)) phase = PHASE_IDLE;
+  }
+
+  public static synchronized void cancel() {
+    workToken++;
+    phase = PHASE_ERROR;
+    percent = 0;
+    error = "cancelled";
+    message = "동영상 압축을 멈췄어요.";
+    Transformer t = currentTransformer;
+    currentTransformer = null;
+    try { if (t != null) t.cancel(); } catch (Throwable ignored) {}
+  }
+
+  /* ------------------------------------------------------------ main thread */
+
+  private static void startOnMain(Context ctx, Uri uri, long maxBytes, File cacheDir, int token) {
+    MediaMetadataRetriever r = new MediaMetadataRetriever();
+    try {
+      r.setDataSource(ctx, uri);
+      String d = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION);
+      String w = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
+      String h = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
+      String rot = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+      boolean hasAudio = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO) != null;
+      long durMs = d != null ? Long.parseLong(d) : 0L;
+      int sw = w != null ? Integer.parseInt(w) : 0;
+      int sh = h != null ? Integer.parseInt(h) : 0;
+      int rotation = rot != null ? Integer.parseInt(rot) : 0;
+      if (sw <= 0 || sh <= 0 || durMs <= 0) { fail(token, "no_video"); return; }
+      int dw = (rotation == 90 || rotation == 270) ? sh : sw;
+      int dh = (rotation == 90 || rotation == 270) ? sw : sh;
+      Job job = new Job(ctx, uri, dw, dh, hasAudio, durMs / 1000.0, maxBytes, cacheDir);
+      runAttempt(job, 0, token);
+    } catch (Throwable t) {
+      android.util.Log.w("WoorijipVideo", "probe", t);
+      fail(token, "probe_failed");
+    } finally {
+      try { r.release(); } catch (Throwable ignored) {}
+    }
+  }
+
+  private static int even(int v) {
+    int x = v - (v % 2);
+    return x < 16 ? 16 : x;
+  }
+
+  private static void runAttempt(final Job job, final int attemptNo, final int token) {
+    if (token != workToken) return;
+    if (attemptNo >= job.totalAttempts) { fail(token, "too_long"); return; }
+    final int profile = job.attempts[attemptNo];
+    final int longSideCap = PROFILE_LONG_SIDE[profile];
+    int srcLong = Math.max(job.dw, job.dh);
+    double scale = Math.min(1.0, longSideCap / (double) srcLong);
+    final int targetW = even((int) Math.round(job.dw * scale));
+    final int targetH = even((int) Math.round(job.dh * scale));
+    final int bps = Math.max(96000, Math.min(PROFILE_MAX_BPS[profile], (int) Math.round(job.videoBudgetBps)));
+    final File outFile = new File(job.cacheDir, "wh_video_try_" + token + "_" + attemptNo + ".mp4");
+    try { if (outFile.exists()) outFile.delete(); } catch (Throwable ignored) {}
+    try {
+      MediaItem item = MediaItem.fromUri(job.uri);
+      Presentation pres = Presentation.createForWidthAndHeight(targetW, targetH, Presentation.LAYOUT_SCALE_TO_FIT);
+      EditedMediaItem edited = new EditedMediaItem.Builder(item)
+          .setEffects(new Effects(Collections.<AudioProcessor>emptyList(), Collections.<Effect>singletonList(pres)))
+          .build();
+      VideoEncoderSettings vs = new VideoEncoderSettings.Builder().setBitrate(bps).build();
+      AudioEncoderSettings as = new AudioEncoderSettings.Builder().setBitrate(job.audioBps > 0 ? job.audioBps : 64000).build();
+      DefaultEncoderFactory ef = new DefaultEncoderFactory.Builder(job.ctx)
+          .setRequestedVideoEncoderSettings(vs)
+          .setRequestedAudioEncoderSettings(as)
+          .build();
+      final Transformer transformer = new Transformer.Builder(job.ctx)
+          .setEncoderFactory(ef)
+          .setVideoMimeType(MimeTypes.VIDEO_H264)
+          .setAudioMimeType(MimeTypes.AUDIO_AAC)
+          .addListener(new Transformer.Listener() {
+            @Override public void onCompleted(Composition composition, ExportResult exportResult) {
+              if (token != workToken) return;
+              currentTransformer = null;
+              long size = exportResult.fileSizeBytes > 0 ? exportResult.fileSizeBytes : outFile.length();
+              android.util.Log.d("WoorijipVideo", "attempt " + attemptNo + " done size=" + size + " target=" + job.maxBytes + " " + targetW + "x" + targetH + " bps=" + bps);
+              if (size > 0 && size <= job.maxBytes) {
+                finishDone(token, outFile);
+              } else {
+                try { outFile.delete(); } catch (Throwable ignored) {}
+                runAttempt(job, attemptNo + 1, token);
+              }
+            }
+            @Override public void onError(Composition composition, ExportResult exportResult, ExportException exportException) {
+              if (token != workToken) return;
+              currentTransformer = null;
+              android.util.Log.w("WoorijipVideo", "attempt " + attemptNo + " error", exportException);
+              try { outFile.delete(); } catch (Throwable ignored) {}
+              runAttempt(job, attemptNo + 1, token);
+            }
+          })
+          .build();
+      currentTransformer = transformer;
+      final int basePercent = Math.round(attemptNo * 80f / Math.max(1, job.totalAttempts));
+      final int spanPercent = Math.round(80f / Math.max(1, job.totalAttempts));
+      final Handler h = MAIN;
+      final Runnable poll = new Runnable() {
+        @Override public void run() {
+          if (token != workToken) return;
+          try {
+            ProgressHolder ph = new ProgressHolder();
+            int st = transformer.getProgress(ph);
+            if (st == Transformer.PROGRESS_STATE_AVAILABLE) {
+              int p = basePercent + Math.round(ph.progress * spanPercent / 100f);
+              synchronized (VideoCompressor.class) { if (PHASE_RUNNING.equals(phase)) percent = Math.min(95, Math.max(0, p)); }
+            }
+          } catch (Throwable ignored) {}
+          synchronized (VideoCompressor.class) {
+            if (token != workToken || !PHASE_RUNNING.equals(phase) || currentTransformer != transformer) return;
+          }
+          h.postDelayed(this, 300);
+        }
+      };
+      android.util.Log.d("WoorijipVideo", "attempt " + attemptNo + " start " + targetW + "x" + targetH + " bps=" + bps + " audio=" + job.audioBps + " dur=" + job.durationSec);
+      transformer.start(edited, outFile.getAbsolutePath());
+      h.postDelayed(poll, 300);
+    } catch (Throwable t) {
+      android.util.Log.w("WoorijipVideo", "attempt " + attemptNo + " setup failed", t);
+      currentTransformer = null;
+      try { outFile.delete(); } catch (Throwable ignored) {}
+      runAttempt(job, attemptNo + 1, token);
+    }
+  }
+
+  private static void finishDone(int token, File outFile) {
+    synchronized (VideoCompressor.class) {
+      if (token != workToken) return;
+      resultFile = outFile;
+      phase = PHASE_DONE;
+      percent = 100;
+      error = "";
+      message = "";
+    }
+  }
+
+  private static void fail(int token, String code) {
+    synchronized (VideoCompressor.class) {
+      if (token != workToken) return;
+      currentTransformer = null;
+      phase = PHASE_ERROR;
+      percent = 0;
+      error = code;
+      if ("too_long".equals(code)) message = "동영상이 너무 길어 50MB 이하로 줄이지 못했어요. 영상을 짧게 나눠서 올려 주세요.";
+      else if ("no_video".equals(code)) message = "동영상을 읽을 수 없어요. 다른 영상을 선택해 주세요.";
+      else message = "";
+    }
+  }
+}
+EOF2
+
 cat > android/app/src/main/java/com/woorijip/family/MyFirebaseService.java <<'EOF2'
 package com.woorijip.family;
 import android.app.*;import android.content.*;import android.media.*;import android.os.Build;import androidx.core.app.NotificationCompat;import com.google.firebase.messaging.FirebaseMessagingService;import com.google.firebase.messaging.RemoteMessage;import org.json.JSONObject;
@@ -3009,10 +3402,10 @@ import re
 from pathlib import Path
 p = Path('android/app/build.gradle')
 s = p.read_text()
-s = re.sub(r'versionCode\s+\d+', 'versionCode 89', s, count=1)
-s = re.sub(r'versionName\s+"[^"]*"', 'versionName "8.9"', s, count=1)
+s = re.sub(r'versionCode\s+\d+', 'versionCode 90', s, count=1)
+s = re.sub(r'versionName\s+"[^"]*"', 'versionName "9.0"', s, count=1)
 p.write_text(s)
-print('[v89] version bumped:', [l.strip() for l in s.splitlines() if 'versionCode' in l or 'versionName' in l][:2])
+print('[v90] version bumped:', [l.strip() for l in s.splitlines() if 'versionCode' in l or 'versionName' in l][:2])
 PY
 KS=android/app/wanhuyul-release.keystore
 : > "$KS"
