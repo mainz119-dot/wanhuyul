@@ -2338,6 +2338,13 @@ public class MainActivity extends BridgeActivity{
     @JavascriptInterface public String readResultChunk(int offset,int length){ return VideoCompressor.readChunk(offset,length); }
     @JavascriptInterface public void clearResult(){ VideoCompressor.clearResult(); }
     @JavascriptInterface public void cancelCompress(){ VideoCompressor.cancel(); }
+    /* v92: 압축 결과를 WebView로 복사하지 않고 네이티브에서 Supabase Storage로 직접 스트리밍 업로드 */
+    @JavascriptInterface public String startUpload(String url,String anonKey,String contentType){
+      try{ return VideoCompressor.startUpload(url,anonKey,contentType); }
+      catch(Throwable t){android.util.Log.w("WoorijipVideo","startUpload",t);return "{\"ok\":false,\"error\":\"start_failed\"}";}
+    }
+    @JavascriptInterface public String getUploadStatus(){ return VideoCompressor.uploadStatusJson(); }
+    @JavascriptInterface public void cancelUpload(){ VideoCompressor.cancelUpload(); }
   }
   void deliverPendingPush(){
     try{
@@ -2542,24 +2549,40 @@ import androidx.media3.transformer.AudioEncoderSettings;
 import androidx.media3.transformer.Composition;
 import androidx.media3.transformer.DefaultEncoderFactory;
 import androidx.media3.transformer.EditedMediaItem;
+import androidx.media3.transformer.EditedMediaItemSequence;
 import androidx.media3.transformer.Effects;
 import androidx.media3.transformer.ExportException;
 import androidx.media3.transformer.ExportResult;
 import androidx.media3.transformer.ProgressHolder;
 import androidx.media3.transformer.Transformer;
 import androidx.media3.transformer.VideoEncoderSettings;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.RandomAccessFile;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.Collections;
 
 /**
- * 완후율 v9.0 — 채팅 동영상 자동 압축(Media3 Transformer 1.8.1).
+ * 완후율 v9.2 — 채팅 동영상 자동 압축 + 네이티브 직접 업로드(Media3 Transformer 1.8.1).
  *
  * 50MB를 넘는 동영상을 48MB(기본) 이하 MP4(H.264 + AAC)로 줄인다.
  *  1) 길이와 원본 해상도를 보고 필요한 총 비트레이트를 계산해 720p(긴 변 1280) → 480p(854) → 360p(640) → 240p(480) 순서로 시도
  *  2) 결과 파일이 목표 용량보다 크면 다음(더 낮은) 화질로 다시 시도
  *  3) 가장 낮은 화질로도 목표를 넘으면 error="too_long"
- * JS(웹뷰)는 startCompress() → getCompressStatus() 폴링 → readResultChunk() 로 결과(Blob)를 받아 업로드한다.
+ *
+ * v92 변경:
+ *  - 진행률: 회차별 고정 분할(80/4=20%) 대신 "현재 시도 기준 0~95%"로 차오르고, attempt/totalAttempts/quality 를 함께 내려준다.
+ *  - 안정화: DefaultEncoderFactory setEnableFallback(true), HDR→SDR 톤매핑(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL).
+ *  - 워치독: 90초(마무리 먹싱 구간 ph.progress>=95 는 180초) 동안 진행이 변하지 않으면 취소하고 다음 화질로 재시도,
+ *            마지막 회차면 error="stalled" 로 실패 처리. 임시 파일(wh_video_try_*)은 완료·실패·취소·시작 시 정리.
+ *  - 직접 업로드: startUpload(url, anonKey, contentType) 로 resultFile 을 HttpURLConnection POST 스트리밍 전송,
+ *                 uploadPercent(0~100)·uploadUrl(public URL) 갱신, 성공/실패/취소 시 resultFile 자동 삭제.
+ * JS(웹뷰)는 startCompress() → getCompressStatus() 폴링 → startUpload() → getUploadStatus() 폴링.
+ * (구버전 호환: readResultChunk() 로 결과(Blob)를 받아 올리는 경로도 남아 있다.)
  */
 @OptIn(markerClass = UnstableApi.class)
 public final class VideoCompressor {
@@ -2572,18 +2595,43 @@ public final class VideoCompressor {
   private static final Handler MAIN = new Handler(Looper.getMainLooper());
   /* 긴 변 기준 화질 프로필: 720p / 480p / 360p / 240p */
   private static final int[] PROFILE_LONG_SIDE = {1280, 854, 640, 480};
+  private static final String[] PROFILE_LABEL = {"720p", "480p", "360p", "240p"};
   private static final int[] PROFILE_MAX_BPS = {2500000, 1400000, 800000, 450000};
   private static final int[] PROFILE_MIN_BPS = {700000, 350000, 200000, 100000};
 
+  /* v92: 진행률 상한(현재 시도 기준)과 멈춤 감지 시간 */
+  private static final int PERCENT_CAP = 95;
+  private static final long STALL_BASE_MS = 90000L;
+  private static final long STALL_MUX_MS = 180000L;
+
   private static String phase = PHASE_IDLE;
   private static int percent = 0;
+  private static int attempt = 0;
+  private static int totalAttempts = 0;
+  private static String quality = "";
   private static String error = "";
   private static String message = "";
   private static File resultFile = null;
+  private static File currentOutFile = null;
   private static Transformer currentTransformer = null;
   private static int workToken = 0;
 
+  /* v92: 네이티브 직접 업로드 상태 */
+  private static String uploadPhase = "idle";
+  private static int uploadPercent = 0;
+  private static String uploadError = "";
+  private static String uploadMessage = "";
+  private static String uploadUrl = "";
+  private static long uploadBytesSent = 0;
+  private static long uploadTotal = 0;
+  private static int uploadToken = 0;
+  private static HttpURLConnection currentUploadConn = null;
+
   private VideoCompressor() {}
+
+  private static final class UploadCancelled extends Exception {
+    UploadCancelled() { super("cancelled"); }
+  }
 
   private static final class Job {
     final Context ctx;
@@ -2631,18 +2679,40 @@ public final class VideoCompressor {
     return b.toString();
   }
 
+  /** 작업 디렉터리의 임시 파일(wh_video_try_*)을 정리한다. keep 은 남긴다. */
+  private static void cleanupStaleFiles(File dir, File keep) {
+    try {
+      if (dir == null) return;
+      File[] files = dir.listFiles();
+      if (files == null) return;
+      for (File f : files) {
+        if (f == null || !f.isFile()) continue;
+        String n = f.getName();
+        if (!n.startsWith("wh_video_try_")) continue;
+        if (keep != null && n.equals(keep.getName())) continue;
+        try { f.delete(); } catch (Throwable ignored) {}
+      }
+    } catch (Throwable ignored) {}
+  }
+
   /** JS 브리지 스레드에서 호출. null 이면 시작 성공, 아니면 오류 코드. */
   public static synchronized String start(final Context ctx0, final Uri uri, final long maxBytes, final File cacheDir) {
     if (PHASE_RUNNING.equals(phase)) return "busy";
+    if ("uploading".equals(uploadPhase)) return "uploading";
     phase = PHASE_RUNNING;
     percent = 0;
+    attempt = 0;
+    totalAttempts = 0;
+    quality = "";
     error = "";
     message = "";
     resultFile = null;
+    currentOutFile = null;
     workToken++;
     final int token = workToken;
     final Context ctx = ctx0.getApplicationContext();
     final long limit = maxBytes > 0 ? maxBytes : (48L * 1024L * 1024L);
+    cleanupStaleFiles(cacheDir, null);
     MAIN.post(new Runnable() { @Override public void run() { startOnMain(ctx, uri, limit, cacheDir, token); } });
     return null;
   }
@@ -2651,10 +2721,11 @@ public final class VideoCompressor {
     long bytes = 0;
     try { if (resultFile != null && resultFile.exists()) bytes = resultFile.length(); } catch (Throwable ignored) {}
     return "{\"phase\":\"" + phase + "\",\"percent\":" + percent + ",\"ok\":" + PHASE_DONE.equals(phase)
-        + ",\"bytes\":" + bytes + ",\"error\":\"" + esc(error) + "\",\"message\":\"" + esc(message) + "\"}";
+        + ",\"bytes\":" + bytes + ",\"error\":\"" + esc(error) + "\",\"message\":\"" + esc(message)
+        + "\",\"attempt\":" + attempt + ",\"totalAttempts\":" + totalAttempts + ",\"quality\":\"" + esc(quality) + "\"}";
   }
 
-  /** 압축 결과 파일을 offset 부터 length 바이트 Base64(NO_WRAP)로 읽는다. */
+  /** 압축 결과 파일을 offset 부터 length 바이트 Base64(NO_WRAP)로 읽는다. (구버전 JS 호환용 폴백) */
   public static String readChunk(int offset, int length) {
     try {
       File f = resultFile;
@@ -2691,6 +2762,10 @@ public final class VideoCompressor {
     resultFile = null;
     percent = 0;
     if (PHASE_DONE.equals(phase)) phase = PHASE_IDLE;
+    if (!"uploading".equals(uploadPhase)) {
+      uploadPhase = "idle"; uploadPercent = 0; uploadError = ""; uploadMessage = ""; uploadUrl = "";
+      uploadBytesSent = 0; uploadTotal = 0;
+    }
   }
 
   public static synchronized void cancel() {
@@ -2702,6 +2777,11 @@ public final class VideoCompressor {
     Transformer t = currentTransformer;
     currentTransformer = null;
     try { if (t != null) t.cancel(); } catch (Throwable ignored) {}
+    File tmp = currentOutFile;
+    currentOutFile = null;
+    try { if (tmp != null) tmp.delete(); } catch (Throwable ignored) {}
+    try { if (resultFile != null) { resultFile.delete(); resultFile = null; } } catch (Throwable ignored) {}
+    if ("uploading".equals(uploadPhase)) cancelUploadLocked();
   }
 
   /* ------------------------------------------------------------ main thread */
@@ -2749,26 +2829,41 @@ public final class VideoCompressor {
     final int bps = Math.max(96000, Math.min(PROFILE_MAX_BPS[profile], (int) Math.round(job.videoBudgetBps)));
     final File outFile = new File(job.cacheDir, "wh_video_try_" + token + "_" + attemptNo + ".mp4");
     try { if (outFile.exists()) outFile.delete(); } catch (Throwable ignored) {}
+    synchronized (VideoCompressor.class) {
+      if (token != workToken) return;
+      attempt = attemptNo + 1;
+      totalAttempts = job.totalAttempts;
+      quality = PROFILE_LABEL[profile];
+      percent = 0;
+      currentOutFile = outFile;
+    }
     try {
       MediaItem item = MediaItem.fromUri(job.uri);
       Presentation pres = Presentation.createForWidthAndHeight(targetW, targetH, Presentation.LAYOUT_SCALE_TO_FIT);
-      EditedMediaItem edited = new EditedMediaItem.Builder(item)
+      EditedMediaItem edited = new EditedMediaItem.Builder(item).build();
+      /* v92: HDR(갤럭시 고화질/HDR10+) 영상은 OpenGL 톤매핑으로 SDR 로 바꿔 안정적으로 인코딩한다. SDR 원본에는 영향 없음 */
+      Composition composition = new Composition.Builder(new EditedMediaItemSequence.Builder(edited).build())
           .setEffects(new Effects(Collections.<AudioProcessor>emptyList(), Collections.<Effect>singletonList(pres)))
+          .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
           .build();
       VideoEncoderSettings vs = new VideoEncoderSettings.Builder().setBitrate(bps).build();
       AudioEncoderSettings as = new AudioEncoderSettings.Builder().setBitrate(job.audioBps > 0 ? job.audioBps : 64000).build();
+      /* v92: 요청한 해상도/비트레이트를 못 맞추는 기기에서 낮은 대체 인코더로 넘어가도록 폴백 허용 */
       DefaultEncoderFactory ef = new DefaultEncoderFactory.Builder(job.ctx)
           .setRequestedVideoEncoderSettings(vs)
           .setRequestedAudioEncoderSettings(as)
+          .setEnableFallback(true)
           .build();
+      final Transformer[] self = new Transformer[1];
       final Transformer transformer = new Transformer.Builder(job.ctx)
           .setEncoderFactory(ef)
           .setVideoMimeType(MimeTypes.VIDEO_H264)
           .setAudioMimeType(MimeTypes.AUDIO_AAC)
           .addListener(new Transformer.Listener() {
             @Override public void onCompleted(Composition composition, ExportResult exportResult) {
-              if (token != workToken) return;
+              if (token != workToken || currentTransformer != self[0]) return;
               currentTransformer = null;
+              currentOutFile = null;
               long size = exportResult.fileSizeBytes > 0 ? exportResult.fileSizeBytes : outFile.length();
               android.util.Log.d("WoorijipVideo", "attempt " + attemptNo + " done size=" + size + " target=" + job.maxBytes + " " + targetW + "x" + targetH + " bps=" + bps);
               if (size > 0 && size <= job.maxBytes) {
@@ -2779,67 +2874,283 @@ public final class VideoCompressor {
               }
             }
             @Override public void onError(Composition composition, ExportResult exportResult, ExportException exportException) {
-              if (token != workToken) return;
+              if (token != workToken || currentTransformer != self[0]) return;
               currentTransformer = null;
+              currentOutFile = null;
               android.util.Log.w("WoorijipVideo", "attempt " + attemptNo + " error", exportException);
               try { outFile.delete(); } catch (Throwable ignored) {}
-              runAttempt(job, attemptNo + 1, token);
+              if (attemptNo + 1 < job.totalAttempts) runAttempt(job, attemptNo + 1, token);
+              else fail(token, "encode_failed");
             }
           })
           .build();
+      self[0] = transformer;
       currentTransformer = transformer;
-      final int basePercent = Math.round(attemptNo * 80f / Math.max(1, job.totalAttempts));
-      final int spanPercent = Math.round(80f / Math.max(1, job.totalAttempts));
       final Handler h = MAIN;
+      final long startedAt = System.currentTimeMillis();
+      final int[] lastRaw = {-1};
+      final int[] lastState = {-1};
+      final long[] lastChangeAt = {startedAt};
       final Runnable poll = new Runnable() {
         @Override public void run() {
-          if (token != workToken) return;
+          if (token != workToken || currentTransformer != transformer) return;
+          long now = System.currentTimeMillis();
           try {
             ProgressHolder ph = new ProgressHolder();
             int st = transformer.getProgress(ph);
+            int raw = (st == Transformer.PROGRESS_STATE_AVAILABLE) ? ph.progress : -1;
+            if (st != lastState[0] || raw != lastRaw[0]) {
+              lastState[0] = st;
+              lastRaw[0] = raw;
+              lastChangeAt[0] = now;
+            }
             if (st == Transformer.PROGRESS_STATE_AVAILABLE) {
-              int p = basePercent + Math.round(ph.progress * spanPercent / 100f);
-              synchronized (VideoCompressor.class) { if (PHASE_RUNNING.equals(phase)) percent = Math.min(95, Math.max(0, p)); }
+              /* v92: 현재 시도 기준 0 → 95% 로 자연스럽게 차오르게 */
+              int p = Math.min(PERCENT_CAP, Math.max(0, Math.round(ph.progress * PERCENT_CAP / 100f)));
+              synchronized (VideoCompressor.class) {
+                if (token == workToken && PHASE_RUNNING.equals(phase) && currentTransformer == transformer) {
+                  if (p > percent) percent = p;
+                }
+              }
             }
           } catch (Throwable ignored) {}
           synchronized (VideoCompressor.class) {
             if (token != workToken || !PHASE_RUNNING.equals(phase) || currentTransformer != transformer) return;
           }
+          /* v92: 워치독 — 진행이 멈춘 채 90초(마무리 먹싱 구간은 180초)를 넘기면 성급히 기다리지 않고 정리 후 다음 화질/실패 */
+          long stallLimit = lastRaw[0] >= 95 ? STALL_MUX_MS : STALL_BASE_MS;
+          if (now - lastChangeAt[0] >= stallLimit) {
+            android.util.Log.w("WoorijipVideo", "attempt " + attemptNo + " stalled " + (now - lastChangeAt[0]) + "ms raw=" + lastRaw[0] + " state=" + lastState[0]);
+            synchronized (VideoCompressor.class) {
+              if (token != workToken || currentTransformer != transformer) return;
+              currentTransformer = null;
+              currentOutFile = null;
+            }
+            try { transformer.cancel(); } catch (Throwable ignored) {}
+            try { outFile.delete(); } catch (Throwable ignored) {}
+            if (attemptNo + 1 < job.totalAttempts) {
+              synchronized (VideoCompressor.class) { if (token == workToken) percent = 0; }
+              runAttempt(job, attemptNo + 1, token);
+            } else {
+              fail(token, "stalled");
+            }
+            return;
+          }
           h.postDelayed(this, 300);
         }
       };
       android.util.Log.d("WoorijipVideo", "attempt " + attemptNo + " start " + targetW + "x" + targetH + " bps=" + bps + " audio=" + job.audioBps + " dur=" + job.durationSec);
-      transformer.start(edited, outFile.getAbsolutePath());
+      transformer.start(composition, outFile.getAbsolutePath());
       h.postDelayed(poll, 300);
     } catch (Throwable t) {
       android.util.Log.w("WoorijipVideo", "attempt " + attemptNo + " setup failed", t);
-      currentTransformer = null;
+      synchronized (VideoCompressor.class) {
+        if (currentOutFile == outFile) { currentTransformer = null; currentOutFile = null; }
+      }
       try { outFile.delete(); } catch (Throwable ignored) {}
-      runAttempt(job, attemptNo + 1, token);
+      if (attemptNo + 1 < job.totalAttempts) runAttempt(job, attemptNo + 1, token);
+      else fail(token, "encode_failed");
     }
   }
 
   private static void finishDone(int token, File outFile) {
     synchronized (VideoCompressor.class) {
-      if (token != workToken) return;
+      if (token != workToken) { try { outFile.delete(); } catch (Throwable ignored) {} return; }
       resultFile = outFile;
+      currentOutFile = null;
       phase = PHASE_DONE;
       percent = 100;
       error = "";
       message = "";
     }
+    cleanupStaleFiles(outFile.getParentFile(), outFile);
   }
 
   private static void fail(int token, String code) {
     synchronized (VideoCompressor.class) {
       if (token != workToken) return;
       currentTransformer = null;
+      File tmp = currentOutFile;
+      currentOutFile = null;
+      if (tmp != null) { try { tmp.delete(); } catch (Throwable ignored) {} }
       phase = PHASE_ERROR;
       percent = 0;
       error = code;
       if ("too_long".equals(code)) message = "동영상이 너무 길어 50MB 이하로 줄이지 못했어요. 영상을 짧게 나눠서 올려 주세요.";
       else if ("no_video".equals(code)) message = "동영상을 읽을 수 없어요. 다른 영상을 선택해 주세요.";
+      else if ("probe_failed".equals(code)) message = "동영상을 읽을 수 없어요. 다른 영상을 선택해 주세요.";
+      else if ("stalled".equals(code)) message = "동영상을 줄이는 데 시간이 너무 오래 걸려 멈췄어요. 영상을 짧게 나눠서 올려 주세요.";
+      else if ("encode_failed".equals(code)) message = "동영상을 변환하지 못했어요. 다른 영상을 선택하거나 짧게 나눠서 올려 주세요.";
       else message = "";
+    }
+  }
+
+  /* ------------------------------------------- v92: 네이티브 직접 스트리밍 업로드 */
+
+  /** resultFile 을 Supabase Storage 업로드 URL 로 직접 POST 스트리밍한다. */
+  public static synchronized String startUpload(final String url, final String anonKey, final String contentType) {
+    File f = resultFile;
+    if (f == null || !f.exists() || f.length() <= 0) return "{\"ok\":false,\"error\":\"no_result\"}";
+    if ("uploading".equals(uploadPhase)) return "{\"ok\":false,\"error\":\"busy\"}";
+    if (url == null || url.isEmpty() || !(url.startsWith("https://") || url.startsWith("http://"))) return "{\"ok\":false,\"error\":\"bad_url\"}";
+    uploadToken++;
+    final int tok = uploadToken;
+    uploadPhase = "uploading";
+    uploadPercent = 0;
+    uploadError = "";
+    uploadMessage = "";
+    uploadUrl = "";
+    uploadBytesSent = 0;
+    uploadTotal = f.length();
+    final File src = f;
+    final String ct = (contentType == null || contentType.isEmpty()) ? "video/mp4" : contentType;
+    Thread t = new Thread(new Runnable() { @Override public void run() { uploadOnThread(tok, src, url, anonKey, ct); } }, "wh-video-upload");
+    t.setDaemon(true);
+    t.start();
+    return "{\"ok\":true,\"total\":" + uploadTotal + "}";
+  }
+
+  public static synchronized String uploadStatusJson() {
+    return "{\"phase\":\"" + uploadPhase + "\",\"percent\":" + uploadPercent + ",\"ok\":" + "done".equals(uploadPhase)
+        + ",\"error\":\"" + esc(uploadError) + "\",\"message\":\"" + esc(uploadMessage) + "\",\"url\":\"" + esc(uploadUrl)
+        + "\",\"sent\":" + uploadBytesSent + ",\"total\":" + uploadTotal + "}";
+  }
+
+  public static synchronized void cancelUpload() {
+    if (!"uploading".equals(uploadPhase)) return;
+    cancelUploadLocked();
+  }
+
+  private static void cancelUploadLocked() {
+    uploadToken++;
+    uploadPhase = "error";
+    uploadError = "cancelled";
+    uploadMessage = "동영상 전송을 취소했어요.";
+    uploadPercent = 0;
+    HttpURLConnection c = currentUploadConn;
+    currentUploadConn = null;
+    try { if (c != null) c.disconnect(); } catch (Throwable ignored) {}
+    try { if (resultFile != null) { resultFile.delete(); resultFile = null; } } catch (Throwable ignored) {}
+  }
+
+  private static String publicUrlFrom(String uploadUrl) {
+    if (uploadUrl == null) return "";
+    int i = uploadUrl.indexOf("/storage/v1/object/");
+    if (i < 0) return uploadUrl;
+    String tail = uploadUrl.substring(i + "/storage/v1/object/".length());
+    if (tail.startsWith("public/")) return uploadUrl;
+    return uploadUrl.substring(0, i) + "/storage/v1/object/public/" + tail;
+  }
+
+  private static String readStreamText(InputStream is) {
+    if (is == null) return "";
+    try {
+      ByteArrayOutputStream bo = new ByteArrayOutputStream();
+      byte[] buf = new byte[4096];
+      int n, total = 0;
+      while ((n = is.read(buf)) > 0) { bo.write(buf, 0, n); total += n; if (total > 16384) break; }
+      return new String(bo.toByteArray(), "UTF-8");
+    } catch (Throwable t) { return ""; }
+  }
+
+  private static void uploadOnThread(int tok, File src, String urlStr, String anonKey, String contentType) {
+    HttpURLConnection conn = null;
+    boolean ok = false;
+    String errCode = "";
+    String errMsg = "";
+    try {
+      URL u = new URL(urlStr);
+      conn = (HttpURLConnection) u.openConnection();
+      conn.setRequestMethod("POST");
+      conn.setDoOutput(true);
+      conn.setConnectTimeout(20000);
+      conn.setReadTimeout(120000);
+      conn.setUseCaches(false);
+      conn.setFixedLengthStreamingMode(src.length());
+      conn.setRequestProperty("apikey", anonKey == null ? "" : anonKey);
+      conn.setRequestProperty("Authorization", "Bearer " + (anonKey == null ? "" : anonKey));
+      conn.setRequestProperty("Content-Type", contentType);
+      conn.setRequestProperty("cache-control", "3600");
+      synchronized (VideoCompressor.class) {
+        if (tok != uploadToken) errCode = "cancelled";
+        else currentUploadConn = conn;
+      }
+      if (!"cancelled".equals(errCode)) {
+        OutputStream os = conn.getOutputStream();
+        InputStream is = new FileInputStream(src);
+        try {
+          long total = src.length();
+          long sent = 0;
+          int lastPct = -1;
+          byte[] buf = new byte[64 * 1024];
+          int n;
+          while ((n = is.read(buf)) > 0) {
+            if (tok != uploadToken) throw new UploadCancelled();
+            os.write(buf, 0, n);
+            sent += n;
+            int pct = total > 0 ? (int) Math.round(sent * 100.0 / total) : 100;
+            if (pct != lastPct) {
+              lastPct = pct;
+              synchronized (VideoCompressor.class) {
+                if (tok == uploadToken) { uploadPercent = Math.min(99, pct); uploadBytesSent = sent; }
+              }
+            }
+          }
+          os.flush();
+        } finally {
+          try { is.close(); } catch (Throwable ignored) {}
+          try { os.close(); } catch (Throwable ignored) {}
+        }
+        if (tok != uploadToken) throw new UploadCancelled();
+        int code = conn.getResponseCode();
+        if (code >= 200 && code < 300) {
+          ok = true;
+          readStreamText(conn.getInputStream());
+        } else {
+          errCode = "http_" + code;
+          errMsg = readStreamText(conn.getErrorStream());
+        }
+      }
+    } catch (UploadCancelled uc) {
+      errCode = "cancelled";
+    } catch (Throwable t) {
+      if (tok != uploadToken) errCode = "cancelled";
+      else { errCode = "upload_failed"; errMsg = String.valueOf(t.getMessage()); android.util.Log.w("WoorijipVideo", "upload error", t); }
+    } finally {
+      try { if (conn != null) conn.disconnect(); } catch (Throwable ignored) {}
+      synchronized (VideoCompressor.class) {
+        if (tok == uploadToken) {
+          currentUploadConn = null;
+          if (ok) {
+            uploadPhase = "done";
+            uploadPercent = 100;
+            uploadBytesSent = uploadTotal;
+            uploadError = "";
+            uploadMessage = "";
+            uploadUrl = publicUrlFrom(urlStr);
+          } else {
+            uploadPhase = "error";
+            uploadPercent = 0;
+            if ("cancelled".equals(errCode)) {
+              uploadError = "cancelled";
+              uploadMessage = "동영상 전송을 취소했어요.";
+            } else {
+              uploadError = errCode.isEmpty() ? "upload_failed" : errCode;
+              if (errCode.startsWith("http_413")) uploadMessage = "동영상이 너무 커서 올리지 못했어요.";
+              else if (errCode.startsWith("http_")) uploadMessage = "서버 오류(" + errCode.substring(5) + ")로 동영상을 올리지 못했어요. 잠시 후 다시 시도해 주세요.";
+              else uploadMessage = "네트워크 문제로 동영상을 올리지 못했어요. 잠시 후 다시 시도해 주세요.";
+              if (!errMsg.isEmpty()) android.util.Log.w("WoorijipVideo", "upload server response: " + errMsg);
+            }
+          }
+          try { src.delete(); } catch (Throwable ignored) {}
+          if (resultFile == src) resultFile = null;
+          if (PHASE_DONE.equals(phase)) phase = PHASE_IDLE;
+        } else {
+          /* 취소되었거나 새 작업으로 대체된 업로드: 임시 파일 정리 */
+          try { src.delete(); } catch (Throwable ignored) {}
+          if (resultFile == src) resultFile = null;
+        }
+      }
     }
   }
 }
@@ -3402,10 +3713,10 @@ import re
 from pathlib import Path
 p = Path('android/app/build.gradle')
 s = p.read_text()
-s = re.sub(r'versionCode\s+\d+', 'versionCode 91', s, count=1)
-s = re.sub(r'versionName\s+"[^"]*"', 'versionName "9.1"', s, count=1)
+s = re.sub(r'versionCode\s+\d+', 'versionCode 92', s, count=1)
+s = re.sub(r'versionName\s+"[^"]*"', 'versionName "9.2"', s, count=1)
 p.write_text(s)
-print('[v91] version bumped:', [l.strip() for l in s.splitlines() if 'versionCode' in l or 'versionName' in l][:2])
+print('[v92] version bumped:', [l.strip() for l in s.splitlines() if 'versionCode' in l or 'versionName' in l][:2])
 PY
 KS=android/app/wanhuyul-release.keystore
 : > "$KS"

@@ -10598,10 +10598,25 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
     }
   };
 
+  /* v92: [VIDEO]:<url> / [IMAGE]:<url> 메시지를 만들어 저장한다(네이티브 직접 업로드·일반 업로드 공용) */
+  async function postChatMediaMessage(type,content){
+    const reply=window.chatReplyTarget?.type===type?window.chatReplyTarget:null;
+    const tempId='temp_'+Date.now()+'_'+Math.random().toString(36).slice(2);
+    const msg=type==='group'
+      ? {id:tempId,sender_name:currentUser,content,created_at:new Date().toISOString(),reply_to_id:reply?String(reply.id):null,reply_to_sender:reply?.sender||null,reply_to_content:reply?.content||null}
+      : {id:tempId,sender_name:currentUser,receiver_name:family[activePersonIndex],content,created_at:new Date().toISOString(),is_read:false,reply_to_id:reply?String(reply.id):null,reply_to_sender:reply?.sender||null,reply_to_content:reply?.content||null};
+    if(type==='group')groupChat.push(msg);else dmMessagesList.push(msg);
+    window.chatReplyTarget=null;
+    /* 화면 갱신에서 오류가 나도 메시지 저장은 반드시 진행한다 */
+    try{updateReplyBars();type==='group'?renderGroup():renderDm();}catch(e){console.warn('[media] render',e);}
+    await saveOptimistic(type,msg,tempId);
+  }
   /* v90: 사진 + 동영상 첨부(가족톡·1:1).
      - 50MB 이하 동영상은 그대로 올리고 [VIDEO]:<url> 로 저장
      - 50MB 초과 동영상: 웹/냉장고에서는 안내만, 폰 앱(WebView 브리지 window.WanhuyulMedia)에서는
        48MB 이하로 자동 압축한 뒤 올린다
+     - v92: 브리지에 startUpload 가 있으면 압축 결과를 WebView 로 복사하지 않고 네이티브가 직접 스트리밍 업로드한다
+            (진행률 0→100%, 취소 버튼 지원). startUpload 가 없는 구버전 브리지는 청크+Blob 폴백.
      - 업로드 직전 버킷 사용량이 850MB에 닿거나 넘을 예정이면 오래된 채팅 동영상부터 정리 */
   window.__uploadChatMedia=async function(file,type){
     if(!file)return;
@@ -10610,42 +10625,54 @@ window.addEventListener('load',()=>{setTimeout(()=>{loadFamilyStatuses();fillSch
       let uploadBody=file;
       let uploadName=String(file.name||'');
       let uploadType=safeContentType(file);
+      let directUrl=null;
       if(video&&Number(file.size)>window.WH_VIDEO_MAX_BYTES){
         const bridge=window.WanhuyulMedia;
         if(!bridge||typeof bridge.startCompress!=='function'){
           alert('50MB가 넘는 영상은 폰 앱에서 올리면 자동으로 용량을 줄여 올려줘요');
           return;
         }
-        try{
-          uploadBody=await window.compressChatVideoInApp(file);
-        }catch(e){
-          alert((e&&e.message)?e.message:'동영상을 50MB 이하로 줄이지 못했어요. 영상을 짧게 나눠서 올려 주세요.');
-          return;
+        if(typeof bridge.startUpload==='function'&&typeof window.transferLargeVideoInApp==='function'){
+          /* v92: 압축 → 네이티브 직접 업로드 */
+          try{
+            const res=await window.transferLargeVideoInApp(file);
+            directUrl=res&&res.url;
+          }catch(e){
+            if(e&&e.cancelled){ if(typeof showToast==='function'){try{showToast('동영상 전송을 취소했어요');}catch(_e){}} return; }
+            alert((e&&e.message)?e.message:'동영상을 50MB 이하로 줄이지 못했어요. 영상을 짧게 나눠서 올려 주세요.');
+            return;
+          }
+          if(!directUrl){ alert('동영상 업로드 주소를 받지 못했어요. 다시 시도해 주세요.'); return; }
+        }else{
+          /* 구버전 폰 브리지 호환: 압축 결과를 청크로 받아 Blob 으로 올린다 */
+          try{
+            uploadBody=await window.compressChatVideoInApp(file);
+          }catch(e){
+            if(e&&e.cancelled){ if(typeof showToast==='function'){try{showToast('동영상 전송을 취소했어요');}catch(_e){}} return; }
+            alert((e&&e.message)?e.message:'동영상을 50MB 이하로 줄이지 못했어요. 영상을 짧게 나눠서 올려 주세요.');
+            return;
+          }
+          uploadName='video.mp4';
+          uploadType='video/mp4';
         }
-        uploadName='video.mp4';
-        uploadType='video/mp4';
       }
-      try{
-        await window.pruneChatStorageIfNeeded(Number(uploadBody&&uploadBody.size)||0);
-      }catch(pe){
-        console.warn('[v90] storage prune skipped',pe);
+      let content;
+      if(directUrl){
+        content='[VIDEO]:'+directUrl;
+      }else{
+        try{
+          await window.pruneChatStorageIfNeeded(Number(uploadBody&&uploadBody.size)||0);
+        }catch(pe){
+          console.warn('[v90] storage prune skipped',pe);
+        }
+        const prefix=video?'chat_video_':'chat_';
+        const path=safeStorageName({name:uploadName||(video?'video.mp4':'photo.jpg'),type:uploadType},prefix);
+        const {error:upErr}=await sb.storage.from(PHOTO_BUCKET).upload(path,uploadBody,{contentType:uploadType,cacheControl:'3600'});
+        if(upErr){alert((video?'동영상':'사진')+' 업로드 실패: '+upErr.message);return;}
+        const fileUrl=sb.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
+        content=(video?'[VIDEO]:':'[IMAGE]:')+fileUrl;
       }
-      const prefix=video?'chat_video_':'chat_';
-      const path=safeStorageName({name:uploadName||(video?'video.mp4':'photo.jpg'),type:uploadType},prefix);
-      const {error:upErr}=await sb.storage.from(PHOTO_BUCKET).upload(path,uploadBody,{contentType:uploadType,cacheControl:'3600'});
-      if(upErr){alert((video?'동영상':'사진')+' 업로드 실패: '+upErr.message);return;}
-      const fileUrl=sb.storage.from(PHOTO_BUCKET).getPublicUrl(path).data.publicUrl;
-      const content=(video?'[VIDEO]:':'[IMAGE]:')+fileUrl;
-      const reply=window.chatReplyTarget?.type===type?window.chatReplyTarget:null;
-      const tempId='temp_'+Date.now()+'_'+Math.random().toString(36).slice(2);
-      const msg=type==='group'
-        ? {id:tempId,sender_name:currentUser,content,created_at:new Date().toISOString(),reply_to_id:reply?String(reply.id):null,reply_to_sender:reply?.sender||null,reply_to_content:reply?.content||null}
-        : {id:tempId,sender_name:currentUser,receiver_name:family[activePersonIndex],content,created_at:new Date().toISOString(),is_read:false,reply_to_id:reply?String(reply.id):null,reply_to_sender:reply?.sender||null,reply_to_content:reply?.content||null};
-      if(type==='group')groupChat.push(msg);else dmMessagesList.push(msg);
-      window.chatReplyTarget=null;
-      /* 화면 갱신에서 오류가 나도 메시지 저장은 반드시 진행한다 */
-      try{updateReplyBars();type==='group'?renderGroup():renderDm();}catch(e){console.warn('[media] render',e);}
-      await saveOptimistic(type,msg,tempId);
+      await postChatMediaMessage(type,content);
     }catch(e){
       console.error('[media] upload failed',e);
       alert((video?'동영상':'사진')+' 전송 실패: '+(e&&e.message?e.message:e));
@@ -12591,19 +12618,27 @@ html body.chat-emoji-open .nav{display:none!important;}
 }
 #whVideoProgress{
   position:fixed;left:50%;bottom:96px;transform:translate(-50%,12px);z-index:4000;
-  min-width:220px;max-width:calc(100vw - 32px);padding:12px 14px;border-radius:14px;
+  min-width:240px;max-width:calc(100vw - 32px);padding:12px 14px;border-radius:14px;box-sizing:border-box;
   background:rgba(25,31,40,.92);color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.25);
   opacity:0;pointer-events:none;transition:opacity .18s,transform .18s;
+  display:flex;align-items:center;gap:12px;
 }
-#whVideoProgress.show{opacity:1;transform:translate(-50%,0);}
-#whVideoProgress .whvp-text{font-size:12.5px;font-weight:700;letter-spacing:-.01em;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#whVideoProgress.show{opacity:1;transform:translate(-50%,0);pointer-events:auto;}
+#whVideoProgress .whvp-body{flex:1;min-width:0;}
+#whVideoProgress .whvp-text{font-size:12.5px;font-weight:700;letter-spacing:-.01em;text-align:center;line-height:1.35;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;}
 #whVideoProgress .whvp-bar{margin-top:8px;height:4px;border-radius:99px;background:rgba(255,255,255,.22);overflow:hidden;}
 #whVideoProgress .whvp-bar i{display:block;height:100%;width:0;border-radius:99px;background:#3182F6;transition:width .2s;}
+#whVideoProgress .whvp-cancel{flex:0 0 auto;border:0;outline:0;-webkit-appearance:none;appearance:none;background:rgba(255,255,255,.16);color:#fff;font-size:12.5px;font-weight:700;letter-spacing:-.01em;border-radius:10px;padding:0 11px;line-height:1;cursor:pointer;min-height:34px;min-width:46px;}
+#whVideoProgress .whvp-cancel:active{background:rgba(255,255,255,.28);}
 </style>
-<script id="chat-video-v90-js">
-/* ===== 완후율 v9.0: 채팅 동영상 공유·재생, 폰 앱 50MB 자동 압축 브리지, 버킷 850MB 자동 정리 =====
+<script id="chat-video-v92-js">
+/* ===== 완후율 v9.2: 채팅 동영상 공유·재생, 폰 앱 50MB 자동 압축 + 네이티브 직접 업로드, 버킷 850MB 자동 정리 =====
    - [VIDEO]:<url> 메시지는 <video class="chat-video" controls playsinline preload="metadata"> 로 재생
    - 50MB 초과 동영상: 폰 앱(WebView)에서는 안드로이드 네이티브(window.WanhuyulMedia)가 48MB 이하로 압축
+     · v92 진행률: 현재 시도 기준 0→95% (재시도 시 "화질을 낮춰 다시 줄이고 있어요... (2/4) 30%")
+     · v92 업로드: 압축 결과를 WebView로 복사하지 않고 네이티브 startUpload()가 Supabase Storage로 직접 스트리밍
+                   (진행률 0→100% "동영상을 올리고 있어요... 42%"), startUpload 가 없는 구버전 브리지는 청크+Blob 폴백
+     · v92 취소 버튼: 압축/업로드 중 취소 시 cancelCompress()/cancelUpload() 호출, alert 없이 토스트만
    - 업로드 직전 family-photos 버킷 사용량이 850MB 이상/예상 초과면 오래된 chat_video_ → chat_ 순으로 정리(750MB 목표)
      avatar-/background/notices/resources 는 절대 건드리지 않는다. */
 (function(){
@@ -12616,7 +12651,9 @@ html body.chat-emoji-open .nav{display:none!important;}
   window.WH_STORAGE_PRUNE_TRIGGER=STORAGE_PRUNE_TRIGGER;
   window.WH_STORAGE_PRUNE_TARGET=STORAGE_PRUNE_TARGET;
 
-  /* v91: (위 v90 스크립트) — 동영상 깜빡임은 v91 렌더 지문 비교 + .chat-video 고정 비율 상자로 수정 */
+  /* v92: 진행 중인 동영상 전송(압축 또는 업로드) — 취소 버튼이 이 객체를 끊는다 */
+  var activeTransfer=null;
+
   /* 채팅 첨부 input onchange: 파일을 먼저 붙잡은 뒤 input을 비워 같은 파일을 다시 골라도 동작하게 한다 */
   window.onChatFilePicked=function(input,type){
     var file=input&&input.files&&input.files[0];
@@ -12634,7 +12671,7 @@ html body.chat-emoji-open .nav{display:none!important;}
     }catch(e){}
   };
 
-  /* 압축 진행 표시(토스트처럼 하단에 고정) */
+  /* 압축·업로드 진행 표시(하단 고정) + v92 취소 버튼 */
   function ensureProgressEl(){
     var el=document.getElementById('whVideoProgress');
     if(el) return el;
@@ -12642,7 +12679,12 @@ html body.chat-emoji-open .nav{display:none!important;}
     el.id='whVideoProgress';
     el.setAttribute('role','status');
     el.setAttribute('aria-live','polite');
-    el.innerHTML='<div class="whvp-text"></div><div class="whvp-bar"><i></i></div>';
+    el.innerHTML='<div class="whvp-body"><div class="whvp-text"></div><div class="whvp-bar"><i></i></div></div><button type="button" class="whvp-cancel">취소</button>';
+    var btn=el.querySelector('.whvp-cancel');
+    btn.addEventListener('click',function(ev){
+      try{ ev.preventDefault(); ev.stopPropagation(); }catch(e){}
+      window.cancelActiveVideoTransfer();
+    });
     document.body.appendChild(el);
     return el;
   }
@@ -12658,7 +12700,88 @@ html body.chat-emoji-open .nav{display:none!important;}
     if(el) el.classList.remove('show');
   };
 
-  /* 폰 앱(안드로이드 WebView) 브리지 window.WanhuyulMedia 로 50MB 초과 동영상을 48MB 이하로 압축 */
+  function parseJsonSafe(s){ try{ var o=JSON.parse(s||'{}'); return (o&&typeof o==='object')?o:null; }catch(e){ return null; } }
+  function cancelledError(){ var e=new Error('동영상 전송을 취소했어요.'); e.cancelled=true; return e; }
+
+  /* v92: 취소 버튼 → 압축이면 cancelCompress(), 업로드면 cancelUpload(), 진행 바 닫고 약속을 취소 오류로 끝낸다 */
+  window.cancelActiveVideoTransfer=function(){
+    var t=activeTransfer;
+    activeTransfer=null;
+    if(t&&!t.cancelled){
+      t.cancelled=true;
+      try{ if(typeof t.stop==='function') t.stop(); }catch(e){}
+      try{ if(t.stage==='compress'&&t.bridge&&typeof t.bridge.cancelCompress==='function') t.bridge.cancelCompress(); }catch(e){}
+      try{ if(t.stage==='upload'&&t.bridge&&typeof t.bridge.cancelUpload==='function') t.bridge.cancelUpload(); }catch(e){}
+      try{ if(typeof t.reject==='function') t.reject(cancelledError()); }catch(e){}
+    }
+    try{ window.hideVideoCompressProgress(); }catch(e){}
+    return !!t;
+  };
+
+  /* v92: 회차별 진행 문구 — 1회차 "동영상 용량을 줄이고 있어요... 65%", 재시도 "화질을 낮춰 다시 줄이고 있어요... (2/4) 30%" */
+  window.formatVideoCompressText=function(st,pct){
+    var a=(st&&Number(st.attempt))||1;
+    var n=(st&&Number(st.totalAttempts))||1;
+    pct=Math.max(0,Math.min(100,Math.round(Number(pct)||0)));
+    if(a>1) return '화질을 낮춰 다시 줄이고 있어요... ('+a+'/'+n+') '+pct+'%';
+    return '동영상 용량을 줄이고 있어요...'+(pct>0?' '+pct+'%':'');
+  };
+
+  /* v92: 공통 압축 세션. running 이면 onProgress(st,pct), 끝나면 onDone(st,job) / 멈추면 onError(err) */
+  function startNativeCompress(bridge,job,onProgress,onDone,onError){
+    var info=null;
+    try{ info=parseJsonSafe(bridge.startCompress(VIDEO_TARGET_BYTES)); }catch(e){ info=null; }
+    if(!info){ onError(new Error('동영상 압축을 시작하지 못했어요.')); return; }
+    if(!info.ok){
+      onError(new Error(info.error==='no_file'?'앱에서 고른 동영상을 찾지 못했어요. 다시 선택해 주세요.':(info.message||'동영상 압축을 시작하지 못했어요.')));
+      return;
+    }
+    job.stage='compress';
+    activeTransfer=job;
+    window.showVideoCompressProgress(0,window.formatVideoCompressText({},0));
+    var started=Date.now();
+    var tick=setInterval(function(){
+      if(job.cancelled){ clearInterval(tick); return; }
+      var st=null;
+      try{ st=parseJsonSafe(bridge.getCompressStatus()); }catch(e){ st=null; }
+      if(!st) st={phase:'error',message:''};
+      if(job.cancelled){ clearInterval(tick); return; }
+      if(st.phase==='running'){
+        var pct=Math.max(0,Math.min(95,Number(st.percent)||0));
+        onProgress(st,pct);
+        return;
+      }
+      if(st.phase==='done'||st.phase==='error'){
+        clearInterval(tick);
+        if(st.phase==='error'||!st.ok){
+          if(activeTransfer===job) activeTransfer=null;
+          window.hideVideoCompressProgress();
+          var msg=st.message||'';
+          if(!msg){
+            if(st.error==='too_long') msg='동영상이 너무 길어 50MB 이하로 줄이지 못했어요. 영상을 짧게 나눠서 올려 주세요.';
+            else if(st.error==='cancelled') msg='동영상 압축을 멈췄어요.';
+            else msg='동영상을 50MB 이하로 줄이지 못했어요. 영상을 짧게 나눠서 올려 주세요.';
+          }
+          var err=new Error(msg);
+          if(st.error==='cancelled') err.cancelled=true;
+          onError(err);
+          return;
+        }
+        onDone(st,job);
+        return;
+      }
+      if(Date.now()-started>20*60*1000){
+        clearInterval(tick);
+        if(activeTransfer===job) activeTransfer=null;
+        window.hideVideoCompressProgress();
+        try{ if(typeof bridge.cancelCompress==='function') bridge.cancelCompress(); }catch(e){}
+        onError(new Error('동영상 변환 시간이 너무 오래 걸려요.'));
+      }
+    },300);
+    job.stop=function(){ clearInterval(tick); };
+  }
+
+  /* 구버전 폰 호환: 압축 결과를 청크(1.2MB Base64)로 받아 Blob 으로 재조립 (startUpload 가 없을 때만 사용) */
   window.compressChatVideoInApp=function(file){
     return new Promise(function(resolve,reject){
       var bridge=window.WanhuyulMedia;
@@ -12666,42 +12789,17 @@ html body.chat-emoji-open .nav{display:none!important;}
         reject(new Error('50MB가 넘는 영상은 폰 앱에서 올리면 자동으로 용량을 줄여 올려줘요'));
         return;
       }
-      var info={};
-      try{ info=JSON.parse(bridge.startCompress(VIDEO_TARGET_BYTES)||'{}'); }
-      catch(e){ reject(new Error('동영상 압축을 시작하지 못했어요.')); return; }
-      if(!info.ok){
-        reject(new Error(info.error==='no_file'?'앱에서 고른 동영상을 찾지 못했어요. 다시 선택해 주세요.':(info.message||'동영상 압축을 시작하지 못했어요.')));
-        return;
-      }
-      window.showVideoCompressProgress(0,'동영상 용량을 줄이고 있어요...');
-      if(typeof showToast==='function'){ try{ showToast('동영상 용량을 줄이고 있어요...'); }catch(e){} }
-      var started=Date.now();
-      var tick=setInterval(function(){
-        var st={};
-        try{ st=JSON.parse(bridge.getCompressStatus()||'{}'); }catch(e){ st={phase:'error',message:''}; }
-        if(st.phase==='running'){
-          var pct=Number(st.percent)||0;
-          window.showVideoCompressProgress(pct,'동영상 용량을 줄이고 있어요...'+(pct>0?' '+pct+'%':''));
-          return;
-        }
-        if(st.phase==='done'||st.phase==='error'){
-          clearInterval(tick);
-          if(st.phase==='error'||!st.ok){
-            window.hideVideoCompressProgress();
-            var msg=st.message||'';
-            if(!msg){
-              if(st.error==='too_long') msg='동영상이 너무 길어 50MB 이하로 줄이지 못했어요. 영상을 짧게 나눠서 올려 주세요.';
-              else if(st.error==='cancelled') msg='동영상 압축을 멈췄어요.';
-              else msg='동영상을 50MB 이하로 줄이지 못했어요. 영상을 짧게 나눠서 올려 주세요.';
-            }
-            reject(new Error(msg));
-            return;
-          }
+      var job={stage:'compress',bridge:bridge,cancelled:false,reject:reject};
+      startNativeCompress(bridge,job,
+        function(st,pct){ window.showVideoCompressProgress(pct,window.formatVideoCompressText(st,pct)); },
+        function(st){
+          if(job.cancelled) return;
           try{
             var total=Number(st.bytes)||0;
             if(total<=0) throw new Error('압축된 동영상 파일이 비어 있어요.');
             var CHUNK=1200000, parts=[], off=0;
             while(off<total){
+              if(job.cancelled) throw cancelledError();
               var want=Math.min(CHUNK,total-off);
               var b64=bridge.readResultChunk(off,want)||'';
               if(!b64) throw new Error('압축된 동영상을 읽지 못했어요.');
@@ -12711,23 +12809,113 @@ html body.chat-emoji-open .nav{display:none!important;}
               off+=arr.length;
               window.showVideoCompressProgress(90+Math.floor(9*off/total),'동영상을 올릴 준비를 하고 있어요...');
             }
-            try{ if(bridge.clearResult) bridge.clearResult(); }catch(e){}
+            try{ if(typeof bridge.clearResult==='function') bridge.clearResult(); }catch(e){}
+            if(activeTransfer===job) activeTransfer=null;
             window.hideVideoCompressProgress();
             resolve(new Blob(parts,{type:'video/mp4'}));
           }catch(e){
+            if(activeTransfer===job) activeTransfer=null;
             window.hideVideoCompressProgress();
             reject(e);
           }
+        },
+        function(err){ reject(err); }
+      );
+    });
+  };
+
+  /* v92: 압축 → (공간 정리) → 네이티브 직접 스트리밍 업로드 → {url,bytes} */
+  window.transferLargeVideoInApp=function(file){
+    return new Promise(function(resolve,reject){
+      var bridge=window.WanhuyulMedia;
+      if(!bridge||typeof bridge.startCompress!=='function'||typeof bridge.startUpload!=='function'){
+        var ne=new Error('native_upload_unavailable'); ne.fallback=true; reject(ne); return;
+      }
+      var job={stage:'compress',bridge:bridge,cancelled:false,reject:reject};
+      startNativeCompress(bridge,job,
+        function(st,pct){ window.showVideoCompressProgress(pct,window.formatVideoCompressText(st,pct)); },
+        function(st){
+          if(job.cancelled) return;
+          var bytes=Number(st.bytes)||0;
+          if(bytes<=0){
+            if(activeTransfer===job) activeTransfer=null;
+            window.hideVideoCompressProgress();
+            reject(new Error('압축된 동영상 파일이 비어 있어요.'));
+            return;
+          }
+          window.showVideoCompressProgress(95,'동영상을 올릴 준비를 하고 있어요...');
+          var pr=null;
+          try{ pr=window.pruneChatStorageIfNeeded(bytes); }catch(e){ pr=null; }
+          Promise.resolve(pr).catch(function(e){ console.warn('[v92] storage prune skipped',e); }).then(function(){
+            if(job.cancelled) return;
+            try{ window.beginNativeUpload(job,bridge,bytes,resolve,reject); }
+            catch(e){
+              if(activeTransfer===job) activeTransfer=null;
+              window.hideVideoCompressProgress();
+              reject(e);
+            }
+          });
+        },
+        function(err){ reject(err); }
+      );
+    });
+  };
+
+  /* v92: 네이티브 HttpURLConnection 이 resultFile 을 Supabase Storage 로 직접 POST — 진행률 0→100% 폴링 */
+  window.beginNativeUpload=function(job,bridge,bytes,resolve,reject){
+    var base=(typeof SUPABASE_URL!=='undefined'&&SUPABASE_URL)?SUPABASE_URL:'https://ogrqjrtulhrpuuqnymkh.supabase.co';
+    var bucket=(typeof PHOTO_BUCKET!=='undefined'&&PHOTO_BUCKET)?PHOTO_BUCKET:'family-photos';
+    var key=(typeof SUPABASE_KEY!=='undefined'&&SUPABASE_KEY)?SUPABASE_KEY:'';
+    var path=safeStorageName({name:'video.mp4',type:'video/mp4'},'chat_video_');
+    var uploadUrl=base+'/storage/v1/object/'+bucket+'/'+path;
+    var info=null;
+    try{ info=parseJsonSafe(bridge.startUpload(uploadUrl,key,'video/mp4')); }catch(e){ info=null; }
+    if(!info||!info.ok){
+      if(activeTransfer===job) activeTransfer=null;
+      window.hideVideoCompressProgress();
+      reject(new Error('동영상 업로드를 시작하지 못했어요.'));
+      return;
+    }
+    job.stage='upload';
+    job.uploadUrl=uploadUrl;
+    job.uploadPath=path;
+    window.showVideoCompressProgress(0,'동영상을 올리고 있어요... 0%');
+    var started=Date.now();
+    var tick=setInterval(function(){
+      if(job.cancelled){ clearInterval(tick); return; }
+      var st=null;
+      try{ st=parseJsonSafe(bridge.getUploadStatus()); }catch(e){ st=null; }
+      if(!st) st={phase:'error',message:''};
+      if(job.cancelled){ clearInterval(tick); return; }
+      if(st.phase==='uploading'){
+        var pct=Math.max(0,Math.min(100,Number(st.percent)||0));
+        window.showVideoCompressProgress(pct,'동영상을 올리고 있어요... '+pct+'%');
+        return;
+      }
+      if(st.phase==='done'||st.phase==='error'){
+        clearInterval(tick);
+        if(activeTransfer===job) activeTransfer=null;
+        window.hideVideoCompressProgress();
+        if(st.phase==='done'&&st.ok&&st.url){
+          resolve({url:String(st.url),bytes:bytes,path:path});
           return;
         }
-        if(Date.now()-started>20*60*1000){
-          clearInterval(tick);
-          window.hideVideoCompressProgress();
-          try{ if(bridge.cancelCompress) bridge.cancelCompress(); }catch(e){}
-          reject(new Error('동영상 변환 시간이 너무 오래 걸려요.'));
-        }
-      },400);
-    });
+        var msg=st.message||'';
+        if(!msg) msg='동영상을 올리지 못했어요. 잠시 후 다시 시도해 주세요.';
+        var err=new Error(msg);
+        if(st.error==='cancelled') err.cancelled=true;
+        reject(err);
+        return;
+      }
+      if(Date.now()-started>15*60*1000){
+        clearInterval(tick);
+        if(activeTransfer===job) activeTransfer=null;
+        try{ if(typeof bridge.cancelUpload==='function') bridge.cancelUpload(); }catch(e){}
+        window.hideVideoCompressProgress();
+        reject(new Error('동영상 업로드 시간이 너무 오래 걸려요.'));
+      }
+    },250);
+    job.stop=function(){ clearInterval(tick); };
   };
 
   /* ---------- family-photos 버킷 사용량과 오래된 채팅 파일 자동 정리 ---------- */
